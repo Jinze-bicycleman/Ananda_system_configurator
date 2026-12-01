@@ -12,25 +12,42 @@ export type ActionResult = { ok: true; id?: string } | { ok: false; error: strin
 export type LoginState = { error?: string } | undefined
 
 const MAX_ATTEMPTS = 5
-const WINDOW_MS = 10 * 60 * 1000
-const attempts = new Map<string, { count: number; resetAt: number }>()
+const WINDOW_SECONDS = 10 * 60
+const MAX_USERNAME_LENGTH = 100
 
-async function clientKey() {
+/**
+ * Throttle keys. The IP comes from headers that Vercel sets itself (a client cannot forge them),
+ * never from a client-supplied X-Forwarded-For entry. The username key keeps the limit effective
+ * when the IP is unknown or rotates. Counters live in Postgres so they hold across serverless instances.
+ */
+async function throttleKeys(username: string) {
   const h = await headers()
-  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown"
+  const ip = h.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip")?.trim() || "unknown"
+  return [`ip:${ip}`, `user:${username.toLowerCase()}`]
 }
 
 export async function loginAction(_prev: LoginState, formData: FormData): Promise<LoginState> {
-  const key = await clientKey()
-  const now = Date.now()
-  const entry = attempts.get(key)
-  if (entry && entry.resetAt > now && entry.count >= MAX_ATTEMPTS) {
-    return { error: "Too many attempts. Please wait a few minutes and try again." }
-  }
-
-  const username = String(formData.get("username") ?? "").trim()
+  const username = String(formData.get("username") ?? "").trim().slice(0, MAX_USERNAME_LENGTH)
   const password = String(formData.get("password") ?? "")
   if (!username || !password) return { error: "Enter your account and password." }
+
+  const keys = await throttleKeys(username)
+  const unavailable = { error: "The admin service is unavailable. Please try again shortly." }
+
+  let supabase: ReturnType<typeof createAdminClient>
+  try {
+    supabase = createAdminClient()
+  } catch {
+    return unavailable
+  }
+
+  // Fail closed: if the throttle cannot be checked, do not allow password guessing.
+  const { data: blocked, error: blockedError } = await supabase.rpc("admin_login_is_blocked", {
+    p_keys: keys,
+    p_max: MAX_ATTEMPTS,
+  })
+  if (blockedError) return unavailable
+  if (blocked) return { error: "Too many attempts. Please wait a few minutes and try again." }
 
   let valid = false
   try {
@@ -40,14 +57,13 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   }
 
   if (!valid) {
-    attempts.set(key, {
-      count: entry && entry.resetAt > now ? entry.count + 1 : 1,
-      resetAt: entry && entry.resetAt > now ? entry.resetAt : now + WINDOW_MS,
-    })
+    await Promise.all(
+      keys.map((key) => supabase.rpc("admin_login_register_failure", { p_key: key, p_window_seconds: WINDOW_SECONDS })),
+    )
     return { error: "Incorrect account or password." }
   }
 
-  attempts.delete(key)
+  await supabase.from("admin_login_attempts").delete().in("key", keys)
   await createSession(username)
   redirect("/admin")
 }
