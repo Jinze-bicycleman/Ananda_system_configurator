@@ -183,7 +183,7 @@ export const PRODUCT_TABLES: ProductTable[] = [
     fields: [
       { name: "model", label: "Model", type: "text", required: true },
       { name: "size", label: "Screen size", type: "text" },
-      { name: "display_material", label: "Display material", type: "text" },
+      { name: "display_material", label: "Display technology", type: "text" },
       { name: "connection_type", label: "Connection type", type: "text" },
       { name: "voltage_v", label: "Voltage (V)", type: "integer" },
       { name: "communication_protocol", label: "Communication protocol", type: "text" },
@@ -366,6 +366,7 @@ export const PRODUCT_TABLES: ProductTable[] = [
         ],
       },
       { name: "teeth", label: "Teeth", type: "integer", hint: "Chainrings only." },
+      { name: "offset_mm", label: "Offset (mm)", type: "number", hint: "Spiders only." },
       { name: "weight_kg", label: "Weight (kg)", type: "number" },
       { name: "image_url", label: "Picture", type: "image" },
       { name: "image_urls", label: "Pictures", type: "images" },

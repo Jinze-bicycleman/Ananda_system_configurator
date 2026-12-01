@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { useAnandaStore, hasThirdPartySupplier, thirdPartyModelOf, type PackageItemKey } from "@/lib/ananda-store"
+import { useAnandaStore, hasThirdPartySupplier, thirdPartyModelOf, showsChargerSection, CHARGING_PORT_ENABLED, type PackageItemKey } from "@/lib/ananda-store"
 import {
   useControllers,
   useDisplays,
@@ -42,7 +42,7 @@ import { ProductImageCarousel } from "./product-image-carousel"
 import { FullSpecDialog, type Spec } from "./full-spec-dialog"
 import { cn } from "@/lib/utils"
 import { useT } from "@/lib/i18n/provider"
-import { CheckCircle2, ChevronDown, Image as ImageIcon, Ban, RotateCcw, Loader2, Radio, ZoomIn, Truck, AlertTriangle } from "lucide-react"
+import { CheckCircle2, ChevronDown, Image as ImageIcon, Ban, RotateCcw, Loader2, Radio, ZoomIn, Truck, Info, Upload } from "lucide-react"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -445,9 +445,9 @@ function ConfigRow({
             }}
           >
             <AlertDialogHeader>
-              <div className="flex items-center gap-2 text-warning">
-                <AlertTriangle className="h-5 w-5" aria-hidden="true" />
-                <span className="text-sm font-semibold">{t("Warning")}</span>
+              <div className="flex items-center gap-2 text-primary">
+                <Info className="h-5 w-5" aria-hidden="true" />
+                <span className="text-sm font-semibold">{t("Note")}</span>
               </div>
               <AlertDialogTitle className="text-lg font-semibold text-graphite">
                 {t("3rd party {item}", { item: label })}
@@ -456,6 +456,16 @@ function ConfigRow({
                 {t("When using 3rd party components, we need full technical documents and a component sample for integration and compatibility testing. This will introduce extra cost and delivery time. Please contact sales for details.")}
               </AlertDialogDescription>
             </AlertDialogHeader>
+            <div
+              aria-disabled="true"
+              className="flex items-center gap-3 rounded-md border border-dashed border-border bg-secondary/40 px-4 py-3 text-muted-foreground"
+            >
+              <Upload className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-graphite">{t("Technical documentation")}</p>
+                <p className="text-xs">{t("File upload will be available soon. For now, please send documents to your Ananda contact.")}</p>
+              </div>
+            </div>
             <AlertDialogFooter>
               <AlertDialogCancel className="text-sm font-semibold">{t("Back")}</AlertDialogCancel>
               <AlertDialogAction
@@ -649,7 +659,7 @@ export function Step3PackageConfiguration() {
               <p className="text-sm font-semibold text-primary">{selectedMotor.model}</p>
               <p className="text-xs text-muted-foreground">
                 {selectedMotor.voltage_v}V · {selectedMotor.torque_nm ?? "—"}Nm · {selectedMotor.rated_power_w ?? "—"}W {t("rated")}
-                {selectedMotor.shaft_interface ? ` · ${selectedMotor.shaft_interface} ${t("shaft")}` : ""}
+                {selectedMotor.shaft_interface ? ` · ${selectedMotor.shaft_interface} ${t("axle")}` : ""}
               </p>
             </div>
           )
@@ -667,7 +677,7 @@ export function Step3PackageConfiguration() {
                 { label: "Rated Power", value: m.rated_power_w ? `${m.rated_power_w}W` : null },
                 { label: "Peak Power", value: m.peak_power_w ? `${m.peak_power_w}W` : null },
                 { label: "Weight", value: m.weight_kg ? `${m.weight_kg}kg` : null },
-                { label: "Shaft Type", value: m.shaft_interface },
+                { label: "Axle Type", value: m.shaft_interface },
               ]}
               fullSpecs={[
                 { label: "Motor Type", value: m.motor_type === "mid_drive" ? t("Mid-Drive") : t("Hub Motor") },
@@ -802,7 +812,7 @@ export function Step3PackageConfiguration() {
               specs={[
                 { label: "Size", value: d.size },
                 { label: "Protocol", value: protocolForSelection(d.communication_protocol) },
-                { label: "Display Material", value: d.display_material },
+                { label: "Display Technology", value: d.display_material },
                 { label: "Mounting", value: d.mounting_position },
               ]}
               fullSpecs={[
@@ -828,7 +838,6 @@ export function Step3PackageConfiguration() {
         skippable={false}
         skipped={false}
         onToggleSkip={() => {}}
-        thirdPartyKey="speedSensorId"
         hasOptions={speedSensors.length > 0}
         optionsLoading={speedSensorsLoading}
         expanded={expanded.speedSensorId}
@@ -839,8 +848,7 @@ export function Step3PackageConfiguration() {
               <p className="text-sm font-semibold text-primary">{selectedSpeedSensor.model}</p>
               <p className="text-xs text-muted-foreground">
                 {speedSensorTypeLabel(selectedSpeedSensor.mounting_position)} · {selectedSpeedSensor.connector_type ?? "—"}
-                {selectedSpeedSensor.cable_length_mm ? ` · ${(selectedSpeedSensor.cable_length_mm / 1000).toFixed(1)}m ${t("lead")}` : ""}
-                    {selectedSpeedSensor.waterproof ? ` · ${selectedSpeedSensor.waterproof}` : ""}
+                {selectedSpeedSensor.waterproof ? ` · ${selectedSpeedSensor.waterproof}` : ""}
               </p>
             </div>
           )
@@ -857,7 +865,6 @@ export function Step3PackageConfiguration() {
                 { label: "Type", value: speedSensorTypeLabel(sensor.mounting_position) },
                 { label: "Mounting", value: sensor.mounting_position },
                 { label: "Connector", value: sensor.connector_type },
-                { label: "Lead length", value: sensor.cable_length_mm ? `${(sensor.cable_length_mm / 1000).toFixed(1)}m` : null },
                 { label: "Waterproof", value: sensor.waterproof },
               ]}
               selected={s.speedSensorId === sensor.id}
@@ -867,6 +874,7 @@ export function Step3PackageConfiguration() {
         </div>
       </ConfigRow>
 
+      {showsChargerSection(s) && (
       <ConfigRow
         itemKey="chargerId"
         label={t("Charger")}
@@ -904,7 +912,9 @@ export function Step3PackageConfiguration() {
           ))}
         </div>
       </ConfigRow>
+      )}
 
+      {CHARGING_PORT_ENABLED && showsChargerSection(s) && (
       <ConfigRow
         itemKey="chargingPortId"
         label={t("Charging Port")}
@@ -930,6 +940,7 @@ export function Step3PackageConfiguration() {
           ))}
         </div>
       </ConfigRow>
+      )}
 
       {isHub && (
         <ConfigRow
@@ -1032,6 +1043,7 @@ export function Step3PackageConfiguration() {
                         images={productImages(c.image_url, c.image_urls)}
                         specs={[
                           { label: "Teeth", value: c.teeth != null ? `${c.teeth}T` : null },
+                          { label: "Offset", value: c.offset_mm != null ? `${c.offset_mm} mm` : null },
                           { label: "Description", value: c.short_description },
                           { label: "Weight", value: c.weight_kg ? `${c.weight_kg}kg` : null },
                         ]}

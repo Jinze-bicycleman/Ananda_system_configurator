@@ -1,6 +1,6 @@
 "use client"
 
-import { useAnandaStore, chainringMismatch, sellRegionName } from "@/lib/ananda-store"
+import { useAnandaStore, chainringMismatch, sellRegionName, showsChargerSection, CHARGING_PORT_ENABLED } from "@/lib/ananda-store"
 import { aAccessories } from "@/lib/ananda-data"
 import { useMotors, useControllers, useDisplays, useBatteries, CHARGERS, CHARGING_PORTS } from "@/lib/ananda-packages"
 import { cn } from "@/lib/utils"
@@ -77,8 +77,8 @@ export function ConfigSummaryPanel() {
         <Divider />
 
         <Row label="Battery" value={batterySkipped ? "Not Needed" : battery ? battery.model : "—"} />
-        <Row label="Charger" value={charger ? charger.model : "—"} />
-        <Row label="Charge Port" value={chargingPort ? chargingPort.model : "—"} />
+  {showsChargerSection(s) && <Row label="Charger" value={charger ? charger.model : "—"} />}
+  {CHARGING_PORT_ENABLED && showsChargerSection(s) && <Row label="Charge Port" value={chargingPort ? chargingPort.model : "—"} />}
 
         <Divider />
 

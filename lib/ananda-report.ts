@@ -6,7 +6,7 @@
 // consumes the exact same shape so the downloaded file can never drift from
 // what the user reviewed on screen.
 
-import { useAnandaStore, hasThirdPartySupplier, thirdPartyModelOf, sellRegionName, type AnandaConfig, type PackageItemKey } from "@/lib/ananda-store"
+import { useAnandaStore, hasThirdPartySupplier, thirdPartyModelOf, sellRegionName, showsChargerSection, CHARGING_PORT_ENABLED, type AnandaConfig, type PackageItemKey } from "@/lib/ananda-store"
 import { aAccessories, cablePresets } from "@/lib/ananda-data"
 import { useMotors, useControllers, useDisplays, useBatteries, useMotorAssistModes, useSpeedSensors, useBikeComponents, batteryDischargeLabel, batteryNormalDischargeLabel, batteryCapacityAhLabel, batteryEnergyWhLabel, CHARGERS, CHARGING_PORTS } from "@/lib/ananda-packages"
 import { cableValue } from "./cable-connections"
@@ -72,6 +72,8 @@ export function useReportData(config?: AnandaConfig) {
   const speedSensor = speedSensors.find((x) => x.id === s.speedSensorId) ?? null
   const speedSensorModel = speedSensor?.model ?? s.speedSensorId ?? null
   const bikeComponentModel = (id: string) => bikeComponents.find((c) => c.id === id)?.model ?? id
+  const spiderId = s.bikeComponentSelections.spider ?? null
+  const spiderOffsetMm = spiderId ? bikeComponents.find((c) => c.id === spiderId)?.offset_mm ?? null : null
 
   const motor = motors.find((m) => m.id === s.motorId) ?? null
   const controller = controllers.find((c) => c.id === s.controllerId) ?? null
@@ -138,13 +140,18 @@ export function useReportData(config?: AnandaConfig) {
   if (!isMid) pushScope(packageItemScope("controllerId", controller?.model ?? null))
   pushScope(packageItemScope("displayId", display?.model ?? null))
   pushScope(packageItemScope("batteryId", battery?.model ?? null))
-  pushScope(packageItemScope("chargerId", charger?.model ?? null))
-  pushScope(packageItemScope("chargingPortId", chargingPort?.model ?? null))
+  if (showsChargerSection(s)) {
+    pushScope(packageItemScope("chargerId", charger?.model ?? null))
+    if (CHARGING_PORT_ENABLED) pushScope(packageItemScope("chargingPortId", chargingPort?.model ?? null))
+  }
   if (!speedSensorSkipped) pushScope(packageItemScope("speedSensorId", speedSensorModel))
   if (!isMid && !torqueSensorSkipped) pushScope(packageItemScope("torqueSensorId", s.torqueSensorId))
   if (!isMid && !s.skippedItems.includes("cadenceSensorId")) pushScope(packageItemScope("cadenceSensorId", s.cadenceSensorId))
   for (const [category, id] of Object.entries(s.bikeComponentSelections)) {
-    if (id) scopeOfSupplyItems.push({ label: category.charAt(0).toUpperCase() + category.slice(1), value: bikeComponentModel(id) })
+    if (id) {
+      const offsetSuffix = category === "spider" && spiderOffsetMm != null ? ` (${spiderOffsetMm} mm offset)` : ""
+      scopeOfSupplyItems.push({ label: category.charAt(0).toUpperCase() + category.slice(1), value: bikeComponentModel(id) + offsetSuffix })
+    }
   }
   for (const a of accessories) scopeOfSupplyItems.push({ label: a.category.toUpperCase(), value: a.name })
   for (const a of s.customAccessories) scopeOfSupplyItems.push({ label: "Custom Accessory", value: a.name || "Untitled" })
@@ -233,6 +240,7 @@ export function useReportData(config?: AnandaConfig) {
     climbing,
     scopeOfSupplyItems,
     salesConsultationItems,
+    spiderOffsetMm,
   }
 }
 
@@ -258,7 +266,7 @@ function fileSafe(value: string) {
 
 export async function generateReportPdf(data: ReportData, meta: ReportMeta = {}) {
   const { jsPDF } = await import("jspdf")
-  const { s, motor, controller, display, battery, charger, chargingPort, speedSensorModel, accessories, torqueSensorSkipped, speedSensorSkipped, batterySkipped, systemWeightKg, isMid, cableRows, thirdPartyItems, climbing, scopeOfSupplyItems, salesConsultationItems } = data
+  const { s, motor, controller, display, battery, charger, chargingPort, speedSensorModel, accessories, torqueSensorSkipped, speedSensorSkipped, batterySkipped, systemWeightKg, isMid, cableRows, thirdPartyItems, climbing, scopeOfSupplyItems, salesConsultationItems, spiderOffsetMm } = data
 
   const doc = new jsPDF({ unit: "pt", format: "a4" })
   const pageWidth = doc.internal.pageSize.getWidth()
@@ -409,6 +417,7 @@ export async function generateReportPdf(data: ReportData, meta: ReportMeta = {})
   // ─── Drivetrain ───
   sectionTitle("Drivetrain")
   if (s.selectedChainringTeeth != null) row("Chainring (Bike Components)", `${s.selectedChainringTeeth}T`)
+  if (spiderOffsetMm != null) row("Spider Offset", `${spiderOffsetMm} mm`)
   if (s.frontTeeth != null) row("Front Chainring", `${s.frontTeeth}T`)
   if (s.rearTeeth != null) row("Smallest Rear Sprocket", `${s.rearTeeth}T`)
   if (s.largestRearTeeth != null) row("Largest Rear Sprocket", `${s.largestRearTeeth}T`)
@@ -427,8 +436,10 @@ export async function generateReportPdf(data: ReportData, meta: ReportMeta = {})
   const batteryDischarge = battery ? batteryDischargeLabel(battery, s.voltagePlatform) : null
   if (batteryDischarge) row("Max Discharge Current", batteryDischarge)
   if (battery?.weight_kg) row("Battery Weight", `${battery.weight_kg} kg`)
-  pkgRow("chargerId", charger ? charger.model : "—")
-  pkgRow("chargingPortId", chargingPort ? chargingPort.model : "—")
+  if (showsChargerSection(s)) {
+    pkgRow("chargerId", charger ? charger.model : "—")
+    if (CHARGING_PORT_ENABLED) pkgRow("chargingPortId", chargingPort ? chargingPort.model : "—")
+  }
 
   // ─── Accessories ───
   if (accessories.length > 0) {

@@ -612,6 +612,8 @@ export type BikeComponentRow = {
   weight_kg: number | null
   /** Tooth count — populated for chainrings so later stages can reuse it. */
   teeth: number | null
+  /** Spider offset in millimetres — populated for spiders only. */
+  offset_mm: number | null
   is_active: boolean
   sort_order: number
 }
@@ -620,7 +622,7 @@ async function fetchBikeComponents(): Promise<BikeComponentRow[]> {
   const supabase = createClient()
   const { data, error } = await supabase
     .from("bike_components")
-    .select("id, category, model, short_description, image_url, image_urls, weight_kg, teeth, is_active, sort_order")
+    .select("id, category, model, short_description, image_url, image_urls, weight_kg, teeth, offset_mm, is_active, sort_order")
     .eq("is_active", true)
     .order("sort_order")
   if (error) throw error

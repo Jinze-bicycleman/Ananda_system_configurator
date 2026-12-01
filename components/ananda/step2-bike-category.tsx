@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { CheckCircle2, Search, Zap } from "lucide-react"
+import { CheckCircle2, Info, Search, Zap } from "lucide-react"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { useAnandaStore, sellRegionName, OTHER_MARKET } from "@/lib/ananda-store"
 import { useTyreWidthOptions, useWheelSizeOptions, useTyreSizeMatch } from "@/lib/ananda-tyre-data"
 import { StepHeader, SectionLabel, ChooseOverlay } from "./ui-primitives"
@@ -95,7 +96,21 @@ function DriveUnitSection() {
           </div>
         </div>
         <div className="min-w-0">
-          <p className="mb-2 text-sm font-medium text-graphite">{t("Voltage platform")}</p>
+          <div className="mb-2 flex items-center gap-1.5">
+  <p className="text-sm font-medium text-graphite">{t("Voltage platform")}</p>
+  <TooltipProvider delayDuration={100}>
+  <Tooltip>
+  <TooltipTrigger asChild>
+  <button type="button" aria-label={t("About voltage platforms")} className="rounded-full text-muted-foreground transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+  <Info className="h-4 w-4" aria-hidden="true" />
+  </button>
+  </TooltipTrigger>
+  <TooltipContent className="max-w-xs text-sm leading-relaxed">
+  {t("A 48V system can deliver the same power at a lower current, potentially reducing electrical losses. It may also support higher peak power, depending on the motor, controller, and battery specifications.")}
+  </TooltipContent>
+  </Tooltip>
+  </TooltipProvider>
+  </div>
           <div className="flex flex-wrap gap-3">
             {VOLTAGE_PLATFORMS.map((v) => {
               const selected = s.voltagePlatform === v

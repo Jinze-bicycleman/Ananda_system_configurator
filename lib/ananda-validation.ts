@@ -43,7 +43,7 @@ export function getIncompleteItems(stepIndex: number, s: AnandaConfig): Incomple
       break
     }
     case 2: {
-      for (const key of packageItemKeys(s.driveType)) {
+      for (const key of packageItemKeys(s.driveType, s)) {
         if (isItemSatisfied(s, key)) continue
         const label = CORE_COMPONENT_LABELS[key] ?? String(key)
         if (hasThirdPartySupplier(s, key as string)) {

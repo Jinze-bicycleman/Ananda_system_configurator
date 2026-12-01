@@ -141,6 +141,7 @@ function summary(config: ProductTable, record: ProductRecord) {
   if (config.table === "bike_components") {
     if (record.category) parts.push(String(record.category))
     if (record.teeth) parts.push(`${record.teeth}T`)
+    if (record.offset_mm != null && record.offset_mm !== "") parts.push(`${record.offset_mm} mm offset`)
   }
   return parts.join("  ·  ")
 }

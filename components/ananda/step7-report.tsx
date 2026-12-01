@@ -2,7 +2,7 @@
 
 import { harnessLengthLabel } from "@/lib/m7200-harness"
 import { useReportData, PACKAGE_ITEM_LABELS, thirdPartyValue } from "@/lib/ananda-report"
-import { hasThirdPartySupplier, thirdPartyModelOf, sellRegionName, type PackageItemKey } from "@/lib/ananda-store"
+import { hasThirdPartySupplier, thirdPartyModelOf, sellRegionName, showsChargerSection, CHARGING_PORT_ENABLED, type PackageItemKey } from "@/lib/ananda-store"
 import { batteryDischargeLabel, batteryNormalDischargeLabel, batteryCapacityAhLabel, batteryEnergyWhLabel } from "@/lib/ananda-packages"
 import { StepHeader } from "./ui-primitives"
 import { useState } from "react"
@@ -109,6 +109,7 @@ export function Step7Report() {
     climbing,
     scopeOfSupplyItems,
     salesConsultationItems,
+    spiderOffsetMm,
   } = useReportData()
   const t = useT()
   const saveActive = useProjectsStore((state) => state.saveActive)
@@ -205,7 +206,8 @@ export function Step7Report() {
       {/* ─── Drivetrain ─── */}
       <ReportSection title="Drivetrain">
         {s.selectedChainringTeeth != null && <Row label="Chainring (Bike Components)" value={`${s.selectedChainringTeeth}T`} />}
-        {s.frontTeeth != null && <Row label="Front Chainring" value={`${s.frontTeeth}T`} />}
+                {spiderOffsetMm != null && <Row label="Spider Offset" value={`${spiderOffsetMm} mm`} />}
+                {s.frontTeeth != null && <Row label="Front Chainring" value={`${s.frontTeeth}T`} />}
         {s.rearTeeth != null && <Row label="Smallest Rear Sprocket" value={`${s.rearTeeth}T`} />}
         {s.largestRearTeeth != null && <Row label="Largest Rear Sprocket" value={`${s.largestRearTeeth}T`} />}
         {s.gvwKg != null && <Row label="Estimated GVW" value={`${s.gvwKg} kg`} />}
@@ -309,8 +311,8 @@ export function Step7Report() {
         {battery && batteryNormalDischargeLabel(battery, s.voltagePlatform) && <Row label="Normal Discharge Current" value={batteryNormalDischargeLabel(battery, s.voltagePlatform) ?? ""} />}
         {battery && batteryDischargeLabel(battery, s.voltagePlatform) && <Row label="Max Discharge Current" value={batteryDischargeLabel(battery, s.voltagePlatform) ?? ""} />}
         {battery?.weight_kg && <Row label="Battery Weight" value={`${battery.weight_kg} kg`} />}
-        <PackageRow s={s} itemKey="chargerId" fallback={charger ? charger.model : "—"} />
-        <PackageRow s={s} itemKey="chargingPortId" fallback={chargingPort ? chargingPort.model : "—"} />
+  {showsChargerSection(s) && <PackageRow s={s} itemKey="chargerId" fallback={charger ? charger.model : "—"} />}
+  {CHARGING_PORT_ENABLED && showsChargerSection(s) && <PackageRow s={s} itemKey="chargingPortId" fallback={chargingPort ? chargingPort.model : "—"} />}
       </ReportSection>
 
       {/* ─── Accessories ─── */}

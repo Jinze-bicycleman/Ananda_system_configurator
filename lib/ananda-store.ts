@@ -137,7 +137,7 @@ const defaultState: AnandaConfig = {
   currentStep: 1, hasStarted: false,
 }
 
-const PERSIST_VERSION = 2
+const PERSIST_VERSION = 3
 
 // Version 2 removed the "Recommended Solutions" stage (and the product-target
 // inputs that fed it), so stored step numbers shift down by one past stage 2.
@@ -148,6 +148,25 @@ function migratePersisted(persisted: unknown, fromVersion: number): Partial<Anan
     input.currentStep = Math.max(1, oldStep <= 2 ? oldStep : oldStep - 1)
     if (input.rearTeeth == null) input.rearTeeth = DEFAULT_SMALLEST_REAR_TEETH
     if (input.largestRearTeeth == null) input.largestRearTeeth = DEFAULT_LARGEST_REAR_TEETH
+  }
+  if (fromVersion < 3) {
+    // 3rd-party speed sensors are no longer offered, and a 3rd-party battery
+    // carries no Ananda charger or charging port.
+    const drop = new Set<string>(["speedSensorId"])
+    const suppliers = { ...((input.thirdPartySuppliers ?? {}) as Record<string, string>) }
+    if ("batteryId" in suppliers) {
+      for (const key of BATTERY_DEPENDENT_KEYS) {
+        drop.add(key)
+        input[key] = null
+      }
+    }
+    const models = { ...((input.thirdPartyModels ?? {}) as Record<string, string>) }
+    for (const key of drop) {
+      delete suppliers[key]
+      delete models[key]
+    }
+    input.thirdPartySuppliers = suppliers
+    input.thirdPartyModels = models
   }
   const known = new Set(Object.keys(defaultState))
   return Object.fromEntries(Object.entries(input).filter(([key]) => known.has(key))) as Partial<AnandaConfig>
@@ -173,12 +192,19 @@ export const useAnandaStore = create<AnandaConfig & AnandaActions>()(
         void _removedModel
         return { [key]: id, thirdPartySuppliers: suppliers, thirdPartyModels: models, skippedItems: state.skippedItems.filter((item) => item !== key) }
       }),
-      enableThirdParty: (key) => set((state) => ({
-        [key]: null,
-        skippedItems: state.skippedItems.filter((item) => item !== key),
-        thirdPartySuppliers: { ...state.thirdPartySuppliers, [key]: state.thirdPartySuppliers[key] ?? "" },
-        thirdPartyModels: { ...state.thirdPartyModels, [key]: state.thirdPartyModels?.[key] ?? "" },
-      })),
+      enableThirdParty: (key) => set((state) => {
+        // A 3rd-party battery has no Ananda charger or charging port, so drop
+        // any earlier choice (and its supplier details) to keep it out of the report.
+        const dropped: string[] = key === "batteryId" ? [...BATTERY_DEPENDENT_KEYS] : []
+        const withoutDropped = <T,>(record: Record<string, T>) => Object.fromEntries(Object.entries(record ?? {}).filter(([k]) => !dropped.includes(k))) as Record<string, T>
+        return {
+          [key]: null,
+          ...(key === "batteryId" ? { chargerId: null, chargingPortId: null } : {}),
+          skippedItems: state.skippedItems.filter((item) => item !== key && !dropped.includes(item)),
+          thirdPartySuppliers: { ...withoutDropped(state.thirdPartySuppliers), [key]: state.thirdPartySuppliers[key] ?? "" },
+          thirdPartyModels: { ...withoutDropped(state.thirdPartyModels), [key]: state.thirdPartyModels?.[key] ?? "" },
+        }
+      }),
       setThirdPartyDetails: (key, name, model) => set((state) => ({
         thirdPartySuppliers: { ...state.thirdPartySuppliers, [key]: name },
         thirdPartyModels: { ...state.thirdPartyModels, [key]: model },
@@ -246,8 +272,25 @@ export const hasBikeCategory = (state: AnandaConfig) => Boolean(state.bikeCatego
 export const hasDriveAndVoltage = (state: AnandaConfig) => Boolean(state.driveType && state.voltagePlatform)
 export const hasMotor = (state: AnandaConfig) => Boolean(state.motorId)
 
-export function packageItemKeys(driveType: AnandaConfig["driveType"]): (keyof AnandaConfig)[] {
-  const base: (keyof AnandaConfig)[] = ["motorId", "displayId", "speedSensorId", "batteryId", "chargerId", "chargingPortId"]
+/**
+ * The charging port category is hidden from the whole workflow for now. The
+ * data, catalog and rendering code stay in place; flip this to `true` to bring
+ * the port selection, summary and report rows back.
+ */
+export const CHARGING_PORT_ENABLED = false
+
+/** Parts that only apply when the battery is an Ananda product. */
+export const BATTERY_DEPENDENT_KEYS = ["chargerId", "chargingPortId"] as const
+
+/** The charger and charging port are only offered with an Ananda battery. */
+export const showsChargerSection = (state: Pick<AnandaConfig, "thirdPartySuppliers">) => !("batteryId" in state.thirdPartySuppliers)
+
+export function packageItemKeys(driveType: AnandaConfig["driveType"], state?: Pick<AnandaConfig, "thirdPartySuppliers">): (keyof AnandaConfig)[] {
+  const base: (keyof AnandaConfig)[] = ["motorId", "displayId", "speedSensorId", "batteryId"]
+  if (!state || showsChargerSection(state)) {
+    base.push("chargerId")
+    if (CHARGING_PORT_ENABLED) base.push("chargingPortId")
+  }
   // Torque and cadence sensors are optional on hub systems and integrated into mid-drive motors, so neither is required.
   return driveType === "hub" ? ["motorId", "controllerId", ...base.slice(1)] : base
 }
@@ -269,7 +312,7 @@ export const isItemSatisfied = (state: AnandaConfig, key: keyof AnandaConfig) =>
   isThirdPartyComplete(state, key)
 
 export const hasCoreComponents = (state: AnandaConfig) =>
-  hasMotor(state) && packageItemKeys(state.driveType).every((key) => isItemSatisfied(state, key))
+  hasMotor(state) && packageItemKeys(state.driveType, state).every((key) => isItemSatisfied(state, key))
 
 /** Why the front chainring teeth do not match the chosen Bike Components chainring, or null when they agree. */
 export const chainringMismatch = (state: AnandaConfig) =>

@@ -2,7 +2,7 @@
 
 import { cableValue } from "@/lib/cable-connections"
 
-import { useAnandaStore } from "@/lib/ananda-store"
+import { useAnandaStore, showsChargerSection, CHARGING_PORT_ENABLED } from "@/lib/ananda-store"
 import { useMotors, useDisplays, useBatteries, useSpeedSensors, resolveImageUrl, CHARGING_PORTS } from "@/lib/ananda-packages"
 import { aAccessories, aRemotes } from "@/lib/ananda-data"
 import { useCableCatalog, assignCable } from "@/components/ananda/cable-spec-controls"
@@ -252,7 +252,7 @@ export function useFixedSystemDiagramData(): FixedDiagramData {
   if (hmiNode.status === "missing") missing.push("display")
   if (batteryNode.status === "missing") missing.push("battery")
   if (speedSensorNode.status === "missing") missing.push("speed sensor")
-  if (chargingPortNode.status === "missing") missing.push("charging port")
+  if (CHARGING_PORT_ENABLED && showsChargerSection(s) && chargingPortNode.status === "missing") missing.push("charging port")
 
   const MISSING_MESSAGES: Record<string, string> = {
     motor: "Select a motor to complete the system",
