@@ -43,7 +43,7 @@ const BIKE_CATEGORIES = [
 
 const DRIVE_UNITS = [
   { id: "mid" as const, label: "Mid Motor", disabled: false },
-  { id: "hub" as const, label: "Hub Motor", disabled: true },
+  { id: "hub" as const, label: "Hub Motor", disabled: false },
 ]
 
 const VOLTAGE_PLATFORMS = [36, 48] as const
