@@ -35,6 +35,9 @@ export type MotorRow = {
   shaft_interface: string | null
   mounting_interface: string | null
   drivetrain_efficiency: number | null
+  /** Hub motors only; null while unconfigured in the admin page. */
+  drive_position: "front" | "rear" | null
+  integrated_torque_sensor: boolean | null
 }
 
 export type ControllerRow = {
@@ -120,7 +123,7 @@ export type BatteryRow = {
 }
 
 const MOTOR_COLUMNS =
-  "id, model, motor_type, torque_nm, rated_power_w, peak_power_w, weight_kg, size, voltage_v, controller_requirement, pedal_sensing, communication_protocol, image_url, image_path, image_urls, datasheet_url, short_description, is_recommended, is_active, sort_order, rpm, max_efficiency, noise_grade_db, waterproof, color, construction, light_drive_capacity, sensor_description, shaft_interface, mounting_interface, drivetrain_efficiency"
+  "id, model, motor_type, torque_nm, rated_power_w, peak_power_w, weight_kg, size, voltage_v, controller_requirement, pedal_sensing, communication_protocol, image_url, image_path, image_urls, datasheet_url, short_description, is_recommended, is_active, sort_order, rpm, max_efficiency, noise_grade_db, waterproof, color, construction, light_drive_capacity, sensor_description, shaft_interface, mounting_interface, drivetrain_efficiency, drive_position, integrated_torque_sensor"
 
 const CONTROLLER_COLUMNS =
   "id, model, compatible_motor_type, voltage_v, rated_power_w, peak_power_w, rated_current_a, peak_current_a, communication_protocol, connection_type, size, weight_kg, image_url, image_path, image_urls, datasheet_url, short_description, is_active, sort_order"
@@ -254,13 +257,42 @@ const driveTypeToMotorType: Record<"mid" | "hub", MotorRow["motor_type"]> = {
   hub: "hub",
 }
 
-export function usePackageMotors(driveType: "mid" | "hub" | null, voltagePlatform: number | null) {
+export function usePackageMotors(
+  driveType: "mid" | "hub" | null,
+  voltagePlatform: number | null,
+  hubDrivePosition: "front" | "rear" | null = null,
+) {
   const { motors, isLoading, error } = useMotors()
   const filtered =
     driveType && voltagePlatform
-      ? motors.filter((m) => m.motor_type === driveTypeToMotorType[driveType] && m.voltage_v === voltagePlatform)
+      ? motors.filter(
+          (m) =>
+            m.motor_type === driveTypeToMotorType[driveType] &&
+            m.voltage_v === voltagePlatform &&
+            (driveType !== "hub" || (hubDrivePosition != null && m.drive_position === hubDrivePosition)),
+        )
       : []
   return { motors: filtered, isLoading, error }
+}
+
+export type MotorControllerPair = { motor_id: string; controller_id: string }
+
+async function fetchMotorControllerCompatibility(): Promise<MotorControllerPair[]> {
+  const supabase = createClient()
+  const { data, error } = await supabase.from("motor_controller_compatibility").select("motor_id, controller_id")
+  if (error) throw error
+  return (data ?? []) as MotorControllerPair[]
+}
+
+export function useMotorControllerCompatibility() {
+  const { data, isLoading, error } = useSWR<MotorControllerPair[]>("ananda-motor-controller-compat", fetchMotorControllerCompatibility)
+  return { pairs: data ?? [], isLoading, error }
+}
+
+/** Controller ids the admin has explicitly marked compatible with a motor. Nothing is assumed. */
+export function compatibleControllerIdsFor(pairs: MotorControllerPair[], motorId: string | null): string[] {
+  if (!motorId) return []
+  return pairs.filter((p) => p.motor_id === motorId).map((p) => p.controller_id)
 }
 
 export function useCompatibleControllers(motor: MotorRow | null) {

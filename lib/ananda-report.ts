@@ -236,8 +236,9 @@ export function useReportData(config?: AnandaConfig) {
           riderWeightKg: s.climbingRiderWeightKg,
           bikeWeightKg: 25,
           wheelRadiusMetres,
-          isGearHub: s.drivetrainSystemKind === "gear_hub",
+          isGearHub: s.drivetrainSystemKind === "gear_hub" && !(s.driveType === "hub" && s.hubDrivePosition === "rear"),
           hubGearDownRatio: s.hubGearDownRatio,
+          drivePosition: s.driveType === "hub" ? s.hubDrivePosition : null,
         })
       : null
   const climbing = {

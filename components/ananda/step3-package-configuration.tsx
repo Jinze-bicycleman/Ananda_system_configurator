@@ -7,6 +7,8 @@ import {
   useDisplays,
   useBatteries,
   usePackageMotors,
+  useMotorControllerCompatibility,
+  compatibleControllerIdsFor,
   useSpeedSensors,
   useCadenceSensors,
   useTorqueSensors,
@@ -317,6 +319,8 @@ interface ConfigRowProps {
   optionsLoading?: boolean
   expanded: boolean
   onToggleExpanded: () => void
+  /** Visual position in the step's flex column (hub systems reorder the sections). */
+  order?: number
 }
 
 // The accordion's expand/collapse state is fully independent of product
@@ -337,6 +341,7 @@ function ConfigRow({
   optionsLoading,
   expanded,
   onToggleExpanded,
+  order,
 }: ConfigRowProps) {
   const s = useAnandaStore()
   const t = useT()
@@ -360,6 +365,7 @@ function ConfigRow({
   return (
     <section
       id={`config-${itemKey}`}
+      style={order != null ? { order } : undefined}
       className={cn("mb-8 rounded-lg border bg-card p-4 sm:p-5", emphasize ? "border-primary/40" : "border-border")}
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
@@ -500,7 +506,9 @@ function PedalSensorRowSection({
   onToggleExpanded,
   skipped,
   onToggleSkip,
+  order,
 }: {
+  order?: number
   itemKey: "torqueSensorId" | "cadenceSensorId"
   label: string
   sensors: PedalSensorRow[]
@@ -516,6 +524,7 @@ function PedalSensorRowSection({
 
   return (
     <ConfigRow
+      order={order}
       itemKey={itemKey}
       label={label}
       required={false}
@@ -562,16 +571,81 @@ function PedalSensorRowSection({
   )
 }
 
+/** Hub systems: which wheel the motor drives. Chosen first because it decides the motor list and torque model. */
+function DrivePositionSection({ order }: { order: number }) {
+  const s = useAnandaStore()
+  const t = useT()
+  const options = [
+    { id: "front" as const, label: t("Front Drive"), description: t("Motor in the front wheel. Torque is delivered to the front wheel only; rider torque is not added.") },
+    { id: "rear" as const, label: t("Rear Drive"), description: t("Motor in the rear wheel. Rider torque through the chain is added to the motor torque.") },
+  ]
+  return (
+    <section id="config-hubDrivePosition" style={{ order }} className="mb-8 rounded-lg border border-primary/40 bg-card p-4 sm:p-5">
+      <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-border pb-3">
+        <SectionLabel>{t("Drive Position")}</SectionLabel>
+        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{t("Required")}</span>
+      </div>
+      <div role="radiogroup" aria-label={t("Hub motor drive position")} className="grid gap-3 sm:grid-cols-2">
+        {options.map((option) => {
+          const active = s.hubDrivePosition === option.id
+          return (
+            <button
+              key={option.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => s.setHubDrivePosition(option.id)}
+              className={cn(
+                "rounded-lg border p-4 text-left transition-colors",
+                active ? "border-primary bg-primary/5" : "border-border bg-card hover:border-primary/50",
+              )}
+            >
+              <span className="flex items-center gap-2 text-sm font-semibold text-primary">
+                {active && <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
+                {option.label}
+              </span>
+              <span className="mt-1 block text-xs text-muted-foreground">{option.description}</span>
+            </button>
+          )
+        })}
+      </div>
+      <p className="mt-3 text-xs text-muted-foreground">
+        {t("Changing the drive position clears the selected motor, controller and torque sensor.")}
+      </p>
+    </section>
+  )
+}
+
+/** Shown instead of the torque sensor picker when the selected hub motor already has one built in. */
+function IntegratedTorqueSensorNotice({ order }: { order: number }) {
+  const t = useT()
+  return (
+    <section id="config-torqueSensorId" style={{ order }} className="mb-8 rounded-lg border border-border bg-card p-4 sm:p-5">
+      <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-border pb-3">
+        <SectionLabel>{t("Torque Sensor")}</SectionLabel>
+        <StatusBadge variant="not-required" label={t("Integrated")} />
+      </div>
+      <p className="flex items-start gap-2 text-sm text-muted-foreground">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+        {t("This motor includes an integrated torque sensor, so no separate torque sensor is needed.")}
+      </p>
+    </section>
+  )
+}
+
 export function Step3PackageConfiguration() {
   const s = useAnandaStore()
   const t = useT()
   const isHub = s.driveType === "hub"
+  // Hub systems get a dedicated section order; mid-drive keeps the document order (order stays undefined).
+  const sectionOrder = (n: number) => (isHub ? n : undefined)
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => Object.fromEntries(SECTION_KEYS.map((k) => [k, true])))
   const toggleExpanded = (key: string) => setExpanded((prev) => ({ ...prev, [key]: !prev[key] }))
 
-  const { motors: compatibleMotors, isLoading: motorsLoading } = usePackageMotors(s.driveType, s.voltagePlatform)
+  const { motors: compatibleMotors, isLoading: motorsLoading } = usePackageMotors(s.driveType, s.voltagePlatform, s.hubDrivePosition)
   const { controllers, isLoading: controllersLoading } = useControllers()
+  const { pairs: motorControllerPairs } = useMotorControllerCompatibility()
   const { displays, isLoading: displaysLoading } = useDisplays()
   const { batteries, isLoading: batteriesLoading } = useBatteries()
   const { speedSensors: allSpeedSensors, isLoading: speedSensorsLoading } = useSpeedSensors()
@@ -581,7 +655,9 @@ export function Step3PackageConfiguration() {
   const cadenceSensors = sensorsForPlatform(allCadenceSensors, s.driveType)
   const torqueSensors = sensorsForPlatform(allTorqueSensors, s.driveType)
 
-  const compatibleControllers = controllers.filter((c) => c.compatible_motor_type === "hub" && c.voltage_v === s.voltagePlatform)
+  // Hub controllers come only from the admin-managed motor/controller compatibility table; nothing is inferred.
+  const compatibleControllerIds = compatibleControllerIdsFor(motorControllerPairs, s.motorId)
+  const compatibleControllers = controllers.filter((c) => compatibleControllerIds.includes(c.id))
   const compatibleBatteries = batteries.filter((b) => batterySupportsVoltage(b, s.voltagePlatform))
   const compatibleChargers = chargersForVoltage(s.voltagePlatform)
   const { components: bikeComponents, isLoading: bikeComponentsLoading } = useBikeComponents()
@@ -634,14 +710,17 @@ export function Step3PackageConfiguration() {
   }
 
   return (
-    <div>
+    <div className="flex flex-col">
       <StepHeader
         step={3}
         title={t("Package Configuration")}
         subtitle={t("Choose the components for your system from compatible Ananda products.")}
       />
 
+      {isHub && <DrivePositionSection order={1} />}
+
       <ConfigRow
+        order={sectionOrder(2)}
         itemKey="motorId"
         label={t("Motor")}
         required
@@ -649,7 +728,7 @@ export function Step3PackageConfiguration() {
         skippable={false}
         skipped={false}
         onToggleSkip={() => {}}
-        hasOptions={compatibleMotors.length > 0}
+        hasOptions={compatibleMotors.length > 0 || (isHub && !s.hubDrivePosition)}
         optionsLoading={motorsLoading}
         expanded={expanded.motorId}
         onToggleExpanded={() => toggleExpanded("motorId")}
@@ -665,6 +744,9 @@ export function Step3PackageConfiguration() {
           )
         }
       >
+        {isHub && !s.hubDrivePosition ? (
+          <p className="text-sm text-muted-foreground">{t("Choose a drive position above to see compatible hub motors.")}</p>
+        ) : (
         <div className="product-option-grid">
           {compatibleMotors.map((m: MotorRow) => (
             <OptionCard
@@ -681,6 +763,8 @@ export function Step3PackageConfiguration() {
               ]}
               fullSpecs={[
                 { label: "Motor Type", value: m.motor_type === "mid_drive" ? t("Mid-Drive") : t("Hub Motor") },
+                { label: "Drive Position", value: m.drive_position ? (m.drive_position === "front" ? t("Front Drive") : t("Rear Drive")) : null },
+                { label: "Torque Sensor", value: m.motor_type === "hub" && m.integrated_torque_sensor ? t("Integrated") : null },
                 { label: "Voltage", value: `${m.voltage_v}V` },
                 { label: "Speed", value: m.rpm ? `${m.rpm} rpm` : null },
                 { label: "Max Efficiency", value: m.max_efficiency },
@@ -698,13 +782,20 @@ export function Step3PackageConfiguration() {
                 { label: "Description", value: m.short_description },
               ]}
               selected={s.motorId === m.id}
-              onSelect={() => s.setField("motorId", m.id)}
+              onSelect={() =>
+                s.selectMotor(m.id, {
+                  compatibleControllerIds: compatibleControllerIdsFor(motorControllerPairs, m.id),
+                  integratedTorqueSensor: m.integrated_torque_sensor === true,
+                })
+              }
             />
           ))}
         </div>
+        )}
       </ConfigRow>
 
       <ConfigRow
+        order={sectionOrder(8)}
         itemKey="batteryId"
         label={t("Battery")}
         required
@@ -761,6 +852,7 @@ export function Step3PackageConfiguration() {
       </ConfigRow>
 
       <ConfigRow
+        order={sectionOrder(4)}
         itemKey="displayId"
         label={t("Display (HMI)")}
         required
@@ -832,6 +924,7 @@ export function Step3PackageConfiguration() {
       </ConfigRow>
 
       <ConfigRow
+        order={sectionOrder(7)}
         itemKey="speedSensorId"
         label={t("Speed Sensor")}
         required
@@ -876,6 +969,7 @@ export function Step3PackageConfiguration() {
 
       {showsChargerSection(s) && (
       <ConfigRow
+        order={sectionOrder(9)}
         itemKey="chargerId"
         label={t("Charger")}
         required
@@ -916,6 +1010,7 @@ export function Step3PackageConfiguration() {
 
       {CHARGING_PORT_ENABLED && showsChargerSection(s) && (
       <ConfigRow
+        order={sectionOrder(10)}
         itemKey="chargingPortId"
         label={t("Charging Port")}
         required
@@ -944,6 +1039,7 @@ export function Step3PackageConfiguration() {
 
       {isHub && (
         <ConfigRow
+          order={3}
           itemKey="controllerId"
           label={t("Controller")}
           required
@@ -951,7 +1047,7 @@ export function Step3PackageConfiguration() {
           skipped={false}
           onToggleSkip={() => {}}
           thirdPartyKey="controllerId"
-          hasOptions={compatibleControllers.length > 0}
+          hasOptions={compatibleControllers.length > 0 || !s.motorId}
           optionsLoading={controllersLoading}
           expanded={expanded.controllerId}
           onToggleExpanded={() => toggleExpanded("controllerId")}
@@ -966,6 +1062,9 @@ export function Step3PackageConfiguration() {
             )
           }
         >
+          {!s.motorId ? (
+            <p className="text-sm text-muted-foreground">{t("Select a motor first to see its compatible controllers.")}</p>
+          ) : (
           <div className="product-option-grid">
             {compatibleControllers.map((c: ControllerRow) => (
               <OptionCard
@@ -983,11 +1082,15 @@ export function Step3PackageConfiguration() {
               />
             ))}
           </div>
+          )}
         </ConfigRow>
       )}
 
-      {isHub && (
+      {isHub && selectedMotor?.integrated_torque_sensor && <IntegratedTorqueSensorNotice order={5} />}
+
+      {isHub && !selectedMotor?.integrated_torque_sensor && (
         <PedalSensorRowSection
+          order={5}
           itemKey="torqueSensorId"
           label={t("Torque Sensor")}
           sensors={torqueSensors}
@@ -1001,6 +1104,7 @@ export function Step3PackageConfiguration() {
 
       {isHub && (
         <PedalSensorRowSection
+          order={6}
           itemKey="cadenceSensorId"
           label={t("Cadence Sensor")}
           sensors={cadenceSensors}
@@ -1012,7 +1116,7 @@ export function Step3PackageConfiguration() {
         />
       )}
 
-      <section id="config-bikeComponents-panel" className="mb-8 rounded-lg border border-border bg-card p-4 sm:p-5">
+      <section id="config-bikeComponents-panel" style={isHub ? { order: 11 } : undefined} className="mb-8 rounded-lg border border-border bg-card p-4 sm:p-5">
         <div className="mb-4 flex items-center gap-2">
           <SectionLabel>{t("Bike Components")}</SectionLabel>
           <span className="text-xs font-semibold text-muted-foreground">{t("Optional")}</span>

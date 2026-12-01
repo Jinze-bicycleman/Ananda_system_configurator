@@ -25,6 +25,8 @@ export interface AnandaConfig {
   tyreIsoSize: string | null
   tyreCircumferenceMm: number | null
   driveType: "mid" | "hub" | null
+  // Hub systems only: which wheel the hub motor drives. Chosen before the motor.
+  hubDrivePosition: "front" | "rear" | null
   voltagePlatform: 36 | 48 | 52 | null
   motorId: string | null
   controllerId: string | null
@@ -100,6 +102,13 @@ export interface AnandaActions {
   setRegulation: (regulation: string | null) => void
   setDriveType: (drive: "mid" | "hub") => void
   setVoltage: (voltage: 36 | 48 | 52) => void
+  /** Sets the hub drive position and clears the motor and everything that depends on it. */
+  setHubDrivePosition: (position: "front" | "rear") => void
+  /**
+   * Picks a motor. For hub motors it also drops a controller that is not in
+   * `compatibleControllerIds`, and the torque sensor when the motor integrates one.
+   */
+  selectMotor: (id: string, options?: { compatibleControllerIds?: string[]; integratedTorqueSensor?: boolean }) => void
   setBikeCategory: (category: string) => void
   setItemSkipped: (key: string, skipped: boolean) => void
   /** Picks an Ananda product for a package item and drops any 3rd-party supplier set on it. */
@@ -135,7 +144,7 @@ export type PackageItemKey =
 const defaultState: AnandaConfig = {
   sellRegion: null, customSellRegion: null, regulation: null, speedLimitKmh: null, ratedPowerW: null,
   bikeCategory: null, wheelSize: null, tyreWidth: null, tyreIsoSize: null, tyreCircumferenceMm: null,
-  driveType: null, voltagePlatform: null,
+  driveType: null, hubDrivePosition: null, voltagePlatform: null,
   motorId: null, controllerId: null, torqueSensorId: null, cadenceSensorId: null, speedSensorId: null,
   displayId: null, remoteId: null, batteryId: null, chargerId: null, chargingPortId: null,
   skippedItems: [], thirdPartySuppliers: {}, thirdPartyModels: {},
@@ -201,10 +210,48 @@ export const useAnandaStore = create<AnandaConfig & AnandaActions>()(
   persist(
     (set) => ({
       ...defaultState,
-      setField: (key, value) => set((state) => ({ ...state, [key]: value })),
+      setField: (key, value) => set((state) => {
+        // A rear-drive hub motor cannot be combined with an internal gear hub.
+        if (key === "drivetrainSystemKind" && value === "gear_hub" && state.driveType === "hub" && state.hubDrivePosition === "rear") return state
+        return { ...state, [key]: value }
+      }),
+      setHubDrivePosition: (position) => set((state) => {
+        if (state.hubDrivePosition === position) return state
+        const next: Partial<AnandaConfig> = {
+          hubDrivePosition: position,
+          motorId: null,
+          controllerId: null,
+          torqueSensorId: null,
+          skippedItems: state.skippedItems.filter((item) => item !== "motorId" && item !== "controllerId" && item !== "torqueSensorId"),
+          thirdPartySuppliers: Object.fromEntries(Object.entries(state.thirdPartySuppliers).filter(([k]) => k !== "controllerId" && k !== "torqueSensorId")),
+          thirdPartyModels: Object.fromEntries(Object.entries(state.thirdPartyModels ?? {}).filter(([k]) => k !== "controllerId" && k !== "torqueSensorId")),
+        }
+        if (position === "rear" && state.drivetrainSystemKind === "gear_hub") {
+          next.drivetrainSystemKind = "derailleur"
+          next.hubGearUpRatio = null
+          next.hubGearDownRatio = null
+          next.rearTeeth = DEFAULT_SMALLEST_REAR_TEETH
+          next.largestRearTeeth = DEFAULT_LARGEST_REAR_TEETH
+        }
+        return { ...state, ...next }
+      }),
+      selectMotor: (id, options) => set((state) => {
+        const next: Partial<AnandaConfig> = { motorId: id, skippedItems: state.skippedItems.filter((item) => item !== "motorId") }
+        if (state.driveType === "hub") {
+          const allowed = options?.compatibleControllerIds
+          if (allowed && state.controllerId && !allowed.includes(state.controllerId)) next.controllerId = null
+          if (options?.integratedTorqueSensor) {
+            next.torqueSensorId = null
+            next.skippedItems = (next.skippedItems ?? []).filter((item) => item !== "torqueSensorId")
+            next.thirdPartySuppliers = Object.fromEntries(Object.entries(state.thirdPartySuppliers).filter(([k]) => k !== "torqueSensorId"))
+            next.thirdPartyModels = Object.fromEntries(Object.entries(state.thirdPartyModels ?? {}).filter(([k]) => k !== "torqueSensorId"))
+          }
+        }
+        return { ...state, ...next }
+      }),
       setMarket: (market) => set((state) => ({ ...state, sellRegion: market, customSellRegion: market === state.sellRegion ? state.customSellRegion : null, regulation: null, speedLimitKmh: null, ratedPowerW: null })),
       setRegulation: (regulation) => set((state) => ({ ...state, regulation })),
-      setDriveType: (driveType) => set((state) => ({ ...state, driveType, motorId: null, controllerId: null, torqueSensorId: null, cadenceSensorId: null, speedSensorId: null, displayId: null, remoteId: null, batteryId: null, chargerId: null, chargingPortId: null, skippedItems: [], thirdPartySuppliers: {}, thirdPartyModels: {} })),
+      setDriveType: (driveType) => set((state) => ({ ...state, driveType, hubDrivePosition: null, motorId: null, controllerId: null, torqueSensorId: null, cadenceSensorId: null, speedSensorId: null, displayId: null, remoteId: null, batteryId: null, chargerId: null, chargingPortId: null, skippedItems: [], thirdPartySuppliers: {}, thirdPartyModels: {} })),
       setVoltage: (voltagePlatform) => set((state) => ({ ...state, voltagePlatform, motorId: null, controllerId: null, batteryId: null, chargerId: null, chargingPortId: null, skippedItems: [], thirdPartySuppliers: {}, thirdPartyModels: {} })),
       setBikeCategory: (bikeCategory) => set((state) => ({ ...state, bikeCategory, wheelSize: null, tyreWidth: null, tyreIsoSize: null, tyreCircumferenceMm: null })),
       setItemSkipped: (key, skipped) => set((state) => ({

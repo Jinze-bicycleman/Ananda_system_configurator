@@ -228,6 +228,47 @@ export async function saveCableRouteAction(routeId: string, input: CableRouteInp
   return { ok: true }
 }
 
+export type MotorControllerPair = { motorId: string; controllerId: string }
+
+/** Replaces the full set of hub motor / controller compatibility pairs. */
+export async function saveMotorControllerCompatibilityAction(pairs: MotorControllerPair[]): Promise<ActionResult> {
+  await requireAdmin()
+  if (!Array.isArray(pairs)) return { ok: false, error: "Invalid compatibility data." }
+
+  const wanted = new Map<string, MotorControllerPair>()
+  for (const pair of pairs) {
+    if (typeof pair?.motorId !== "string" || typeof pair?.controllerId !== "string") {
+      return { ok: false, error: "Invalid compatibility data." }
+    }
+    wanted.set(`${pair.motorId}:${pair.controllerId}`, { motorId: pair.motorId, controllerId: pair.controllerId })
+  }
+
+  const supabase = createAdminClient()
+  const { data: existing, error: readError } = await supabase
+    .from("motor_controller_compatibility")
+    .select("id, motor_id, controller_id")
+  if (readError) return { ok: false, error: readError.message }
+
+  const rows = (existing ?? []) as { id: string; motor_id: string; controller_id: string }[]
+  const known = new Set(rows.map((r) => `${r.motor_id}:${r.controller_id}`))
+  const removed = rows.filter((r) => !wanted.has(`${r.motor_id}:${r.controller_id}`)).map((r) => r.id)
+  const added = [...wanted.entries()]
+    .filter(([key]) => !known.has(key))
+    .map(([, p]) => ({ motor_id: p.motorId, controller_id: p.controllerId }))
+
+  if (removed.length > 0) {
+    const { error } = await supabase.from("motor_controller_compatibility").delete().in("id", removed)
+    if (error) return { ok: false, error: error.message }
+  }
+  if (added.length > 0) {
+    const { error } = await supabase.from("motor_controller_compatibility").insert(added)
+    if (error) return { ok: false, error: error.message }
+  }
+
+  revalidatePath("/admin")
+  return { ok: true }
+}
+
 export async function saveContentAction(entries: { key: string; value: string }[]): Promise<ActionResult> {
   await requireAdmin()
   if (!Array.isArray(entries) || entries.length === 0) return { ok: true }
