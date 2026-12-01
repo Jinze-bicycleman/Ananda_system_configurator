@@ -1,5 +1,5 @@
 import type { AnandaConfig } from "./ananda-store"
-import { packageItemKeys, isItemSatisfied, hasThirdPartySupplier, chainringMismatch, hasSellRegion } from "./ananda-store"
+import { packageItemKeys, isItemSatisfied, hasThirdPartySupplier, chainringMismatch, hasSellRegion, accessoryDetailState } from "./ananda-store"
 
 export interface IncompleteItem {
   /** English source text; may contain {placeholders} filled from `params`. */
@@ -72,6 +72,28 @@ export function getIncompleteItems(stepIndex: number, s: AnandaConfig): Incomple
             targetId: "front-chainring-teeth",
           })
         }
+      }
+      break
+    }
+    case 4: {
+      if (accessoryDetailState(s, "lighting") === "incomplete") {
+        items.push({
+          message: s.lightingStatus === "equipped"
+            ? "Enter the lighting brand and model, or choose Skip / Complete Later."
+            : "Select whether the bike is equipped with lighting.",
+          targetId: "accessory-lighting",
+        })
+      }
+      if (accessoryDetailState(s, "throttle") === "incomplete") {
+        items.push({ message: "Enter the throttle brand and model, or choose Skip / Complete Later.", targetId: "accessory-throttle" })
+      }
+      if (accessoryDetailState(s, "electricBrakes") === "incomplete") {
+        items.push({
+          message: s.electricBrakesStatus === "equipped"
+            ? "Enter the electric brake brand and model, or choose Skip / Complete Later."
+            : "Select whether the bike is equipped with electric brakes.",
+          targetId: "accessory-electric-brakes",
+        })
       }
       break
     }

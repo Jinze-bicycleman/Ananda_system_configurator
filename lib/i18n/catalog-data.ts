@@ -39,7 +39,7 @@ export const DATA_SECTIONS: CatalogSection[] = [
       "Ananda Ride app": "Ananda 骑行 App",
       "Bluetooth connection": "蓝牙连接",
       "System health check": "系统健康检查",
-      "Motor boost adjustment": "电机助力调节",
+      "Assist Adjustment": "助力调节",
       "Security & bike finder": "安全防盗与寻车",
       "Ride history": "骑行记录",
       "Live ride tracking": "实时骑行追踪",

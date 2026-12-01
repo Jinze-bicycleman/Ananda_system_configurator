@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, type CSSProperties } from "react"
+import { useEffect, useRef, useState, type CSSProperties } from "react"
 import { Maximize2, MoveHorizontal, Scan, ZoomIn, ZoomOut } from "lucide-react"
 import { useProjectsStore } from "@/lib/ananda-projects"
 import { useAnandaStore } from "@/lib/ananda-store"
@@ -68,7 +68,7 @@ function componentSummary(r: SummaryInput) {
 }
 
 /** Drawing + live overlays. `fitWidthPx` renders the sheet at that pixel width (full size view); omit it for the inline scrollable version. */
-function HarnessDrawing({ fitWidthPx }: { fitWidthPx?: number }) {
+export function HarnessDrawing({ fitWidthPx, thumbnail = false }: { fitWidthPx?: number; thumbnail?: boolean }) {
   const fit = fitWidthPx !== undefined
   const s = useAnandaStore()
   const projectName = useProjectsStore(state => state.projects.find(project => project.id === state.activeProjectId)?.name)
@@ -84,6 +84,7 @@ function HarnessDrawing({ fitWidthPx }: { fitWidthPx?: number }) {
   const hmiCable = cables.find(c => c.key === "hmi")
   const length = (section: HarnessCableSection) => {
     const label = section.lengthMm == null ? "Set length" : `${section.lengthMm} mm`
+    if (thumbnail) return <span className="inline-flex min-h-[2cqw] items-center justify-center whitespace-nowrap rounded-[0.35cqw] border-[0.1cqw] border-green-700 bg-white px-[0.6cqw] font-semibold text-green-900">{label}</span>
     return (
       <Popover>
         <PopoverTrigger asChild>
@@ -100,7 +101,8 @@ function HarnessDrawing({ fitWidthPx }: { fitWidthPx?: number }) {
   }
 
   return (
-    <div className={fit ? "mx-auto w-fit" : "overflow-x-auto border border-border"} tabIndex={fit ? undefined : 0} role="region" aria-label={`${fit ? "Full size" : "Scrollable"} ${motor?.model ?? "7000 series"} harness drawing`}>
+    <div className={thumbnail ? "pointer-events-none mx-auto w-fit select-none" : fit ? "mx-auto w-fit" : "overflow-x-auto border border-border"}
+      {...(thumbnail ? { "aria-hidden": true } : { tabIndex: fit ? undefined : 0, role: "region", "aria-label": `${fit ? "Full size" : "Scrollable"} ${motor?.model ?? "7000 series"} system diagram` })}>
       <div className={fit ? "relative bg-white" : "relative w-full min-w-[1600px]"}
         style={{ aspectRatio: "6468 / 7288", containerType: "inline-size", ...(fit ? { width: `${fitWidthPx}px` } : {}) }}>
           {/* Preserve the approved artwork as an external, unmodified image. */}
@@ -191,13 +193,13 @@ function FullSizeViewer() {
         <Button type="button" variant="outline" size="icon" aria-label="Zoom in" disabled={effectiveScale >= MAX_SCALE} onClick={() => zoomBy(ZOOM_STEP)}>
           <ZoomIn className="size-4" aria-hidden="true" />
         </Button>
-        <Button type="button" variant="outline" size="sm" className="ml-2 gap-2" onClick={() => setScale(1)}>
-          <MoveHorizontal className="size-4" aria-hidden="true" />
+        <Button type="button" variant="outline" size="sm" className="ml-2 gap-2" onClick={() => setScale(null)}>
+          <Scan className="size-4" aria-hidden="true" />
           Fit to screen
         </Button>
-        <Button type="button" variant="ghost" size="sm" className="gap-2" onClick={() => setScale(null)}>
-          <Scan className="size-4" aria-hidden="true" />
-          Show whole sheet
+        <Button type="button" variant="ghost" size="sm" className="gap-2" onClick={() => setScale(1)}>
+          <MoveHorizontal className="size-4" aria-hidden="true" />
+          Fit to width
         </Button>
       </div>
       <div ref={setViewport} className="min-h-0 flex-1 overflow-auto bg-muted/40 p-4">
@@ -207,34 +209,52 @@ function FullSizeViewer() {
   )
 }
 
+const HOVER_OPEN_DELAY_MS = 250
+const THUMBNAIL_WIDTH_PX = 260
+
 export function Series7000HarnessMap() {
   const [fullOpen, setFullOpen] = useState(false)
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { motor } = useReportData()
-  const diagramTitle = `${motor?.model ?? "7000 series"} harness map`
+  const diagramTitle = `${motor?.model ?? "7000 series"} system diagram`
+  const clearHoverTimer = () => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current)
+    hoverTimer.current = null
+  }
+  useEffect(() => clearHoverTimer, [])
   return (
     <section aria-label={diagramTitle} className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h3 className="text-base font-semibold">{diagramTitle}</h3>
-          <p className="text-sm text-muted-foreground">Select a length above any of the five cable sections to edit it. Cable specifications are saved separately from component selections. Scroll horizontally to inspect the drawing, or open the full size view.</p>
+          <p className="text-sm text-muted-foreground">Hover over the thumbnail (or tap it on a touch device) to open the full diagram, then select a length above any cable section to edit it. Cable specifications are saved separately from component selections.</p>
         </div>
         <Dialog open={fullOpen} onOpenChange={setFullOpen}>
           <DialogTrigger asChild>
-            <Button type="button" variant="outline" size="sm" className="shrink-0 gap-2">
-              <Maximize2 className="size-4" aria-hidden="true" />
-              View full size
-            </Button>
+            <button type="button" aria-label={`Open ${diagramTitle}`}
+              onPointerEnter={event => {
+                if (event.pointerType !== "mouse") return
+                clearHoverTimer()
+                hoverTimer.current = setTimeout(() => setFullOpen(true), HOVER_OPEN_DELAY_MS)
+              }}
+              onPointerLeave={clearHoverTimer}
+              className="group relative shrink-0 overflow-hidden border border-border bg-white shadow-sm outline-offset-2 transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-green-800">
+              <HarnessDrawing fitWidthPx={THUMBNAIL_WIDTH_PX} thumbnail />
+              <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-slate-900/80 px-2 py-1.5 text-xs font-medium text-white">
+                <Maximize2 className="size-3.5" aria-hidden="true" />
+                Hover or tap to enlarge
+              </span>
+            </button>
           </DialogTrigger>
           <DialogContent className="top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 p-0 sm:max-w-none">
             <div className="flex h-14 shrink-0 items-center border-b border-border px-4 pr-14">
               <DialogTitle className="text-base font-semibold">{diagramTitle}</DialogTitle>
-              <DialogDescription className="sr-only">Full size view of the harness map. Select a cable length to edit it.</DialogDescription>
+              <DialogDescription className="sr-only">Full size view of the system diagram. Select a cable length to edit it.</DialogDescription>
             </div>
             <FullSizeViewer />
           </DialogContent>
         </Dialog>
       </div>
-      {!fullOpen && <HarnessDrawing />}
     </section>
   )
 }

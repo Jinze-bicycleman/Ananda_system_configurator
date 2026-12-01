@@ -482,7 +482,7 @@ export function Step6SystemDiagram() {
         <StepHeader
           step={6}
           title={t("System Overview")}
-          subtitle={t("Review the harness map and select a cable length on the map to edit it.")}
+          subtitle={t("Review the system diagram and select a cable length on the diagram to edit it.")}
         />
 
         <ConnectorSourcingPrompt />

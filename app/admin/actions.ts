@@ -146,6 +146,88 @@ export async function deleteProductAction(table: string, id: string): Promise<Ac
   return { ok: true }
 }
 
+export type CableRouteInput = {
+  defaultLengthMm: number
+  minLengthMm: number | null
+  maxLengthMm: number | null
+  standardLengthsMm: number[]
+  isActive: boolean
+}
+
+const isPositiveInt = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n > 0
+
+export async function saveCableRouteAction(routeId: string, input: CableRouteInput): Promise<ActionResult> {
+  await requireAdmin()
+  if (typeof routeId !== "string" || routeId === "") return { ok: false, error: "Unknown cable." }
+
+  const { defaultLengthMm, minLengthMm, maxLengthMm, isActive } = input
+  const lengths = Array.from(new Set(Array.isArray(input.standardLengthsMm) ? input.standardLengthsMm : [])).sort((a, b) => a - b)
+
+  if (!isPositiveInt(defaultLengthMm)) return { ok: false, error: "The nominal length must be a whole number of millimetres." }
+  if (minLengthMm !== null && !isPositiveInt(minLengthMm)) return { ok: false, error: "The minimum length must be a whole number of millimetres." }
+  if (maxLengthMm !== null && !isPositiveInt(maxLengthMm)) return { ok: false, error: "The maximum length must be a whole number of millimetres." }
+  if (minLengthMm !== null && maxLengthMm !== null && minLengthMm > maxLengthMm) {
+    return { ok: false, error: "The minimum length cannot be larger than the maximum length." }
+  }
+  if (lengths.length === 0 || !lengths.every(isPositiveInt)) {
+    return { ok: false, error: "Add at least one standard length, as whole millimetres." }
+  }
+  if (!lengths.includes(defaultLengthMm)) return { ok: false, error: "The nominal length must also be one of the standard lengths." }
+  if (minLengthMm !== null && lengths.some((mm) => mm < minLengthMm)) {
+    return { ok: false, error: "A standard length is shorter than the minimum length." }
+  }
+  if (maxLengthMm !== null && lengths.some((mm) => mm > maxLengthMm)) {
+    return { ok: false, error: "A standard length is longer than the maximum length." }
+  }
+
+  const supabase = createAdminClient()
+  const { error: routeError } = await supabase
+    .from("cable_routes")
+    .update({
+      default_length_mm: defaultLengthMm,
+      min_length_mm: minLengthMm,
+      max_length_mm: maxLengthMm,
+      is_active: isActive === true,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", routeId)
+  if (routeError) return { ok: false, error: routeError.message }
+
+  const { data: existing, error: readError } = await supabase
+    .from("cable_route_length_options")
+    .select("id, length_mm")
+    .eq("route_id", routeId)
+  if (readError) return { ok: false, error: readError.message }
+
+  const rows = (existing ?? []) as { id: string; length_mm: number }[]
+  const removed = rows.filter((r) => !lengths.includes(r.length_mm)).map((r) => r.id)
+  if (removed.length > 0) {
+    const { error } = await supabase.from("cable_route_length_options").delete().in("id", removed)
+    if (error) return { ok: false, error: error.message }
+  }
+
+  const known = new Map(rows.map((r) => [r.length_mm, r.id]))
+  const added = lengths
+    .filter((mm) => !known.has(mm))
+    .map((mm) => ({ route_id: routeId, length_mm: mm, sort_order: (lengths.indexOf(mm) + 1) * 10, is_active: true }))
+  if (added.length > 0) {
+    const { error } = await supabase.from("cable_route_length_options").insert(added)
+    if (error) return { ok: false, error: error.message }
+  }
+
+  for (const [mm, id] of known) {
+    if (!lengths.includes(mm)) continue
+    const { error } = await supabase
+      .from("cable_route_length_options")
+      .update({ sort_order: (lengths.indexOf(mm) + 1) * 10, is_active: true })
+      .eq("id", id)
+    if (error) return { ok: false, error: error.message }
+  }
+
+  revalidatePath("/admin")
+  return { ok: true }
+}
+
 export async function saveContentAction(entries: { key: string; value: string }[]): Promise<ActionResult> {
   await requireAdmin()
   if (!Array.isArray(entries) || entries.length === 0) return { ok: true }

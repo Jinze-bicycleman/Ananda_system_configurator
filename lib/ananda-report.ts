@@ -6,7 +6,7 @@
 // consumes the exact same shape so the downloaded file can never drift from
 // what the user reviewed on screen.
 
-import { useAnandaStore, hasThirdPartySupplier, thirdPartyModelOf, sellRegionName, showsChargerSection, CHARGING_PORT_ENABLED, type AnandaConfig, type PackageItemKey } from "@/lib/ananda-store"
+import { useAnandaStore, hasThirdPartySupplier, thirdPartyModelOf, sellRegionName, showsChargerSection, CHARGING_PORT_ENABLED, accessoryDetailState, ACCESSORY_DETAIL_KEYS, type AnandaConfig, type PackageItemKey, type AccessoryDetailKey } from "@/lib/ananda-store"
 import { aAccessories, cablePresets } from "@/lib/ananda-data"
 import { useMotors, useControllers, useDisplays, useBatteries, useMotorAssistModes, useSpeedSensors, useBikeComponents, batteryDischargeLabel, batteryNormalDischargeLabel, batteryCapacityAhLabel, batteryEnergyWhLabel, CHARGERS, CHARGING_PORTS } from "@/lib/ananda-packages"
 import { cableValue } from "./cable-connections"
@@ -153,7 +153,23 @@ export function useReportData(config?: AnandaConfig) {
       scopeOfSupplyItems.push({ label: category.charAt(0).toUpperCase() + category.slice(1), value: bikeComponentModel(id) + offsetSuffix })
     }
   }
-  for (const a of accessories) scopeOfSupplyItems.push({ label: a.category.toUpperCase(), value: a.name })
+  const brandModel = (brand: string, model: string) => [brand.trim(), model.trim()].filter(Boolean).join(" ")
+  const pendingLabel = "Pending — to be completed later"
+  const detailValue = (key: AccessoryDetailKey, brand: string, model: string) =>
+    accessoryDetailState(s, key) === "pending" ? pendingLabel : brandModel(brand, model)
+
+  // Lighting: product info is only relevant once the bike is marked as equipped.
+  if (s.lightingStatus === "equipped") {
+    scopeOfSupplyItems.push({ label: "Lighting", value: detailValue("lighting", s.lightingBrand, s.lightingModel) || pendingLabel })
+    for (const a of accessories.filter((x) => x.category === "lights")) scopeOfSupplyItems.push({ label: "Lighting option", value: a.name })
+  }
+  for (const a of accessories.filter((x) => x.category !== "lights")) {
+    const details = a.category === "throttle" ? detailValue("throttle", s.throttleBrand, s.throttleModel) : ""
+    scopeOfSupplyItems.push({ label: a.category.toUpperCase(), value: details ? `${a.name} (${details})` : a.name })
+  }
+  if (s.electricBrakesStatus === "equipped") {
+    scopeOfSupplyItems.push({ label: "Electric Brakes", value: detailValue("electricBrakes", s.electricBrakesBrand, s.electricBrakesModel) || pendingLabel })
+  }
   for (const a of s.customAccessories) scopeOfSupplyItems.push({ label: "Custom Accessory", value: a.name || "Untitled" })
   scopeOfSupplyItems.push({ label: "Cable & Harness Set", value: `${cableRows.length} connections specified` })
 
@@ -172,6 +188,12 @@ export function useReportData(config?: AnandaConfig) {
   }
   if (s.accessoryIds.some((id) => id === "ACC-TH01" || id === "ACC-THO")) {
     salesConsultationItems.push("Throttle: requires a physical sample for system integration testing.")
+  }
+  const pendingAccessoryLabels: Record<AccessoryDetailKey, string> = { lighting: "Lighting", throttle: "Throttle", electricBrakes: "Electric brakes" }
+  for (const key of ACCESSORY_DETAIL_KEYS) {
+    if (accessoryDetailState(s, key) === "pending") {
+      salesConsultationItems.push(`${pendingAccessoryLabels[key]}: brand and model still to be provided.`)
+    }
   }
   if (s.customAccessories.length > 0) {
     salesConsultationItems.push(

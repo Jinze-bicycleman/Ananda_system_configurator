@@ -9,6 +9,9 @@ export const DEFAULT_LARGEST_REAR_TEETH = 43
 
 export type BluetoothAppChoice = "ananda_app" | "third_party"
 
+export type InstallStatus = "equipped" | "not_equipped"
+export type AccessoryDetailKey = "lighting" | "throttle" | "electricBrakes"
+
 export interface AnandaConfig {
   sellRegion: string | null
   // Free-text market typed in (and saved) when `sellRegion` is "Other".
@@ -61,6 +64,16 @@ export interface AnandaConfig {
   lightSpecs: Record<string, { voltageV: number | null; currentA: number | null; powerW: number | null }>
   throttleStartMode: "zero_start" | "speed_gate" | null
   throttleSpeedGateKmh: number | null
+  throttleBrand: string
+  throttleModel: string
+  lightingStatus: InstallStatus | null
+  lightingBrand: string
+  lightingModel: string
+  electricBrakesStatus: InstallStatus | null
+  electricBrakesBrand: string
+  electricBrakesModel: string
+  // Accessory groups the user chose to finish later ("Skip / Complete Later").
+  pendingAccessoryDetails: AccessoryDetailKey[]
   customAccessories: { id: string; name: string }[]
   bluetoothApp: BluetoothAppChoice | null
   bluetoothThirdPartyAcknowledged: boolean
@@ -130,14 +143,18 @@ const defaultState: AnandaConfig = {
   selectedChainringTeeth: null,
   drivetrainSystemKind: null, hubGearUpRatio: null, hubGearDownRatio: null, gvwKg: null,
   climbingRiderWeightKg: 75, climbingAssistanceModeKey: "eco", climbingPedalEffortKey: "normal",
-  accessoryIds: [], lightSpecs: {}, throttleStartMode: null, throttleSpeedGateKmh: 15, customAccessories: [],
+  accessoryIds: [], lightSpecs: {}, throttleStartMode: null, throttleSpeedGateKmh: 15,
+  throttleBrand: "", throttleModel: "",
+  lightingStatus: null, lightingBrand: "", lightingModel: "",
+  electricBrakesStatus: null, electricBrakesBrand: "", electricBrakesModel: "",
+  pendingAccessoryDetails: [], customAccessories: [],
   bluetoothApp: "ananda_app", bluetoothThirdPartyAcknowledged: false,
   cableLengths: {}, cableLengthModes: {}, extensionCableLengths: {}, connectorSourcing: null, connectorCustomAcknowledged: false,
   hmiProtocolPreference: "can", bikeComponentSelections: {},
   currentStep: 1, hasStarted: false,
 }
 
-const PERSIST_VERSION = 3
+const PERSIST_VERSION = 4
 
 // Version 2 removed the "Recommended Solutions" stage (and the product-target
 // inputs that fed it), so stored step numbers shift down by one past stage 2.
@@ -167,6 +184,14 @@ function migratePersisted(persisted: unknown, fromVersion: number): Partial<Anan
     }
     input.thirdPartySuppliers = suppliers
     input.thirdPartyModels = models
+  }
+  if (fromVersion < 4) {
+    // Lighting now has an explicit installation status; saved projects that
+    // already picked lights are treated as equipped (brand/model still to enter).
+    const ids = Array.isArray(input.accessoryIds) ? (input.accessoryIds as string[]) : []
+    if (input.lightingStatus == null && ids.some((id) => id === "ACC-FL" || id === "ACC-RL" || id === "ACC-AMB")) {
+      input.lightingStatus = "equipped"
+    }
   }
   const known = new Set(Object.keys(defaultState))
   return Object.fromEntries(Object.entries(input).filter(([key]) => known.has(key))) as Partial<AnandaConfig>
@@ -294,6 +319,45 @@ export function packageItemKeys(driveType: AnandaConfig["driveType"], state?: Pi
   // Torque and cadence sensors are optional on hub systems and integrated into mid-drive motors, so neither is required.
   return driveType === "hub" ? ["motorId", "controllerId", ...base.slice(1)] : base
 }
+
+export const LIGHT_ACCESSORY_IDS = ["ACC-FL", "ACC-RL", "ACC-AMB"]
+export const THROTTLE_ACCESSORY_IDS = ["ACC-TH01", "ACC-THO"]
+
+export type AccessoryDetailState = "complete" | "pending" | "incomplete" | "not_equipped" | "not_selected"
+
+type AccessoryDetailInput = Pick<
+  AnandaConfig,
+  | "accessoryIds" | "pendingAccessoryDetails" | "throttleBrand" | "throttleModel"
+  | "lightingStatus" | "lightingBrand" | "lightingModel"
+  | "electricBrakesStatus" | "electricBrakesBrand" | "electricBrakesModel"
+>
+
+/**
+ * Where a brand/model accessory group stands. "Skip / Complete Later" makes it
+ * pending, which is never counted as completed. A throttle only needs details
+ * once one has been selected.
+ */
+export function accessoryDetailState(state: AccessoryDetailInput, key: AccessoryDetailKey): AccessoryDetailState {
+  const filled = (brand: string, model: string) => brand.trim().length > 0 && model.trim().length > 0
+  if (key === "throttle") {
+    if (!state.accessoryIds.some((id) => THROTTLE_ACCESSORY_IDS.includes(id))) return "not_selected"
+    if (state.pendingAccessoryDetails.includes(key)) return "pending"
+    return filled(state.throttleBrand, state.throttleModel) ? "complete" : "incomplete"
+  }
+  const status = key === "lighting" ? state.lightingStatus : state.electricBrakesStatus
+  const brand = key === "lighting" ? state.lightingBrand : state.electricBrakesBrand
+  const model = key === "lighting" ? state.lightingModel : state.electricBrakesModel
+  if (state.pendingAccessoryDetails.includes(key)) return "pending"
+  if (status === "not_equipped") return "not_equipped"
+  if (status === "equipped") return filled(brand, model) ? "complete" : "incomplete"
+  return "incomplete"
+}
+
+export const ACCESSORY_DETAIL_KEYS: AccessoryDetailKey[] = ["lighting", "throttle", "electricBrakes"]
+
+/** Every accessory group is either finished, not applicable, or explicitly deferred. */
+export const hasAccessoryDetails = (state: AccessoryDetailInput) =>
+  ACCESSORY_DETAIL_KEYS.every((key) => accessoryDetailState(state, key) !== "incomplete")
 
 export const hasThirdPartySupplier = (state: AnandaConfig, key: string) => key in state.thirdPartySuppliers
 

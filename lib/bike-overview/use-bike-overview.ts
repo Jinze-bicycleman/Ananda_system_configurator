@@ -113,17 +113,16 @@ export function useBikeOverview() {
           }
         : baseMeta
       const basePlacement = template.cables[key]
-      const placement: CablePlacement =
-        profile && profile.lengthsMm.length > 0
-          ? {
-              ...basePlacement,
-              connectorLabel: profile.connectorModel,
-              defaultLengthMm: profile.defaultLengthMm,
-              standardLengthsMm: profile.lengthsMm,
-            }
-          : profile
-            ? { ...basePlacement, connectorLabel: profile.connectorModel, defaultLengthMm: profile.defaultLengthMm }
-            : basePlacement
+      const placement: CablePlacement = profile
+        ? {
+            ...basePlacement,
+            connectorLabel: profile.connectorModel,
+            defaultLengthMm: profile.defaultLengthMm,
+            standardLengthsMm: profile.lengthsMm.length > 0 ? profile.lengthsMm : basePlacement.standardLengthsMm,
+            minLengthMm: profile.minLengthMm,
+            maxLengthMm: profile.maxLengthMm,
+          }
+        : basePlacement
       const spec = CABLE_SPECS.find((c) => c.connection === meta.connection)
       const storedM = cableValue(s.cableLengths, meta.connection)
       const lengthMm = storedM != null ? Math.round(storedM * 1000) : placement.defaultLengthMm

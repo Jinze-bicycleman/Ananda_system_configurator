@@ -4,17 +4,13 @@ import { useId, useState } from "react"
 import { AlertTriangle } from "lucide-react"
 import { cableValue } from "@/lib/cable-connections"
 import { useAnandaStore } from "@/lib/ananda-store"
-import { CUSTOM_LENGTH_LIMITS_MM, formatLengthCm, validateCustomLengthMm } from "@/lib/bike-overview/templates"
+import { describeLengthLimits, formatLengthCm, validateCustomLengthMm } from "@/lib/bike-overview/templates"
 import type { ResolvedCable } from "@/lib/bike-overview/use-bike-overview"
 import { ExtensionCableControl, useCableCatalog } from "../cable-spec-controls"
 import { cn } from "@/lib/utils"
 import { useT } from "@/lib/i18n/provider"
 
-const modeButton = (active: boolean) =>
-  cn(
- "min-h-10 flex-1 border px-3 py-1.5 text-xs font-semibold   transition-colors",
-    active ? "border-primary bg-primary/5 text-primary" : "border-border text-graphite hover:border-primary/40",
-  )
+const CUSTOM_OPTION = "custom"
 
 export function CableEditor({ cable }: { cable: ResolvedCable }) {
   const s = useAnandaStore()
@@ -22,31 +18,33 @@ export function CableEditor({ cable }: { cable: ResolvedCable }) {
   const { extensionOptions } = useCableCatalog()
   const uid = useId()
   const { connection } = cable.meta
-  const { standardLengthsMm } = cable.placement
+  const { standardLengthsMm, minLengthMm, maxLengthMm } = cable.placement
+  const limits = { min: minLengthMm, max: maxLengthMm }
+  const limitHint = describeLengthLimits(limits)
 
   const [draft, setDraft] = useState(String(cable.lengthMm))
   const draftMm = Number(draft)
-  const draftError = cable.mode === "custom" ? validateCustomLengthMm(draftMm) : null
+  const draftError = cable.mode === "custom" ? (draft.trim() === "" ? "Enter a length in millimetres." : validateCustomLengthMm(draftMm, limits)) : null
 
-  const chooseStandard = () => {
-    if (cable.mode === "standard" && cableValue(s.cableLengths, connection) != null) return
-    const fallback = standardLengthsMm.includes(cable.placement.defaultLengthMm) ? cable.placement.defaultLengthMm : standardLengthsMm[0]
-    s.setCableLength(connection, fallback / 1000, "standard")
-  }
-
-  const chooseCustom = () => {
-    if (cable.mode === "custom") return
-    setDraft(String(cable.lengthMm))
-    s.setCableLength(connection, cable.lengthMm / 1000, "custom")
+  const onSelect = (value: string) => {
+    if (value === CUSTOM_OPTION) {
+      if (cable.mode === "custom") return
+      setDraft(String(cable.lengthMm))
+      s.setCableLength(connection, cable.lengthMm / 1000, "custom")
+      return
+    }
+    s.setCableLength(connection, Number(value) / 1000, "standard")
   }
 
   const onDraftChange = (value: string) => {
     setDraft(value)
     const mm = Number(value)
-    if (value.trim() !== "" && validateCustomLengthMm(mm) === null) s.setCableLength(connection, mm / 1000, "custom")
+    if (value.trim() !== "" && validateCustomLengthMm(mm, limits) === null) s.setCableLength(connection, mm / 1000, "custom")
   }
 
-  const standardOptions = standardLengthsMm.includes(cable.lengthMm) ? standardLengthsMm : [cable.lengthMm, ...standardLengthsMm]
+  const standardOptions = [...standardLengthsMm].sort((a, b) => a - b)
+  const selectValue = cable.mode === "custom" ? CUSTOM_OPTION : String(cable.lengthMm)
+  const selectedIsListed = cable.mode === "custom" || standardOptions.includes(cable.lengthMm)
 
   return (
     <section aria-labelledby={`${uid}-title`} className="border border-border bg-card p-4 sm:p-5">
@@ -89,34 +87,31 @@ export function CableEditor({ cable }: { cable: ResolvedCable }) {
       </div>
 
       <div className="space-y-3">
-        <div role="group" aria-label={t("Length source")} className="flex gap-2">
-          <button type="button" aria-pressed={cable.mode === "standard"} onClick={chooseStandard} className={modeButton(cable.mode === "standard")}>
-            {t("Standard length")}
-          </button>
-          <button type="button" aria-pressed={cable.mode === "custom"} onClick={chooseCustom} className={modeButton(cable.mode === "custom")}>
-            {t("Custom length")}
-          </button>
+        <div>
+          <label htmlFor={`${uid}-length`} className="mb-1 block text-xs font-semibold text-muted-foreground">
+            {t("Cable length")}
+          </label>
+          <select
+            id={`${uid}-length`}
+            value={selectValue}
+            onChange={(e) => onSelect(e.target.value)}
+            className="min-h-10 w-full border border-border bg-background px-3 text-sm text-foreground focus:border-primary focus:outline-none sm:max-w-xs"
+          >
+            {!selectedIsListed && (
+              <option value={cable.lengthMm}>
+                {formatLengthCm(cable.lengthMm)} ({cable.lengthMm} mm)
+              </option>
+            )}
+            {standardOptions.map((mm) => (
+              <option key={mm} value={mm}>
+                {formatLengthCm(mm)} ({mm} mm)
+              </option>
+            ))}
+            <option value={CUSTOM_OPTION}>{t("Custom length")}</option>
+          </select>
         </div>
 
-        {cable.mode === "standard" ? (
-          <div>
-            <label htmlFor={`${uid}-standard`} className="mb-1 block text-xs font-semibold text-muted-foreground">
-              {t("Standard lengths")}
-            </label>
-            <select
-              id={`${uid}-standard`}
-              value={cable.lengthMm}
-              onChange={(e) => s.setCableLength(connection, Number(e.target.value) / 1000, "standard")}
-              className="min-h-10 w-full border border-border bg-background px-3 text-sm text-foreground focus:border-primary focus:outline-none sm:max-w-xs"
-            >
-              {standardOptions.map((mm) => (
-                <option key={mm} value={mm}>
-                  {formatLengthCm(mm)} ({mm} mm)
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : (
+        {cable.mode === "custom" && (
           <div>
             <label htmlFor={`${uid}-custom`} className="mb-1 block text-xs font-semibold text-muted-foreground">
               {t("Custom length (mm)")}
@@ -125,20 +120,20 @@ export function CableEditor({ cable }: { cable: ResolvedCable }) {
               id={`${uid}-custom`}
               type="number"
               inputMode="numeric"
-              min={CUSTOM_LENGTH_LIMITS_MM.min}
-              max={CUSTOM_LENGTH_LIMITS_MM.max}
-              step={10}
+              min={minLengthMm ?? 1}
+              max={maxLengthMm ?? undefined}
+              step={1}
               value={draft}
               onChange={(e) => onDraftChange(e.target.value)}
               aria-invalid={draftError !== null}
               aria-describedby={`${uid}-custom-help`}
               className={cn(
- "min-h-10 w-full border bg-background px-3 text-sm text-foreground focus:outline-none sm:max-w-xs",
+                "min-h-10 w-full border bg-background px-3 text-sm text-foreground focus:outline-none sm:max-w-xs",
                 draftError ? "border-destructive focus:border-destructive" : "border-border focus:border-primary",
               )}
             />
             <p id={`${uid}-custom-help`} className={cn("mt-1.5 text-xs", draftError ? "text-destructive" : "text-muted-foreground")}>
-              {draftError ? t(draftError) : t("Between {min} and {max} mm.", { min: CUSTOM_LENGTH_LIMITS_MM.min, max: CUSTOM_LENGTH_LIMITS_MM.max })}
+              {draftError ?? limitHint ?? ""}
             </p>
             <p className="mt-2 flex items-start gap-1.5 text-xs text-warning">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />

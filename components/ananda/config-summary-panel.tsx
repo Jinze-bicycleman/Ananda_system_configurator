@@ -1,6 +1,6 @@
 "use client"
 
-import { useAnandaStore, chainringMismatch, sellRegionName, showsChargerSection, CHARGING_PORT_ENABLED } from "@/lib/ananda-store"
+import { useAnandaStore, chainringMismatch, sellRegionName, showsChargerSection, CHARGING_PORT_ENABLED, accessoryDetailState, ACCESSORY_DETAIL_KEYS } from "@/lib/ananda-store"
 import { aAccessories } from "@/lib/ananda-data"
 import { useMotors, useControllers, useDisplays, useBatteries, CHARGERS, CHARGING_PORTS } from "@/lib/ananda-packages"
 import { cn } from "@/lib/utils"
@@ -23,7 +23,9 @@ export function ConfigSummaryPanel() {
   const display = displays.find((d) => d.id === s.displayId) ?? null
   const charger = CHARGERS.find((c) => c.id === s.chargerId) ?? null
   const chargingPort = CHARGING_PORTS.find((p) => p.id === s.chargingPortId) ?? null
-  const accessories = aAccessories.filter((a) => s.accessoryIds.includes(a.id))
+  const accessories = aAccessories.filter((a) => s.accessoryIds.includes(a.id) && (a.category !== "lights" || s.lightingStatus === "equipped"))
+  const accessoryCount = accessories.length + (s.electricBrakesStatus === "equipped" ? 1 : 0)
+  const pendingAccessoryCount = ACCESSORY_DETAIL_KEYS.filter((key) => accessoryDetailState(s, key) === "pending").length
 
   const speedSensorSkipped = s.skippedItems.includes("speedSensorId")
   const batterySkipped = s.skippedItems.includes("batteryId")
@@ -94,8 +96,11 @@ export function ConfigSummaryPanel() {
         <Row label="Display" value={display ? display.model : "—"} />
         <Row
           label="Accessories"
-          value={accessories.length > 0 ? t("{count} selected", { count: accessories.length }) : "None"}
+          value={accessoryCount > 0 ? t("{count} selected", { count: accessoryCount }) : "None"}
         />
+        {pendingAccessoryCount > 0 && (
+          <Row label="Pending accessory details" value={t("{count} to complete later", { count: pendingAccessoryCount })} warn />
+        )}
 
         {/* Weight estimate */}
         {totalKg > 0 && (

@@ -365,7 +365,7 @@ export const UI_SECTIONS: CatalogSection[] = [
     title: "Step 5 · Accessories & connectivity",
     entries: {
       "Ananda Ride App": "Ananda 骑行 App",
-      "Live tracking & ride history, motor diagnostics, boost adjustment, and theft-security features.": "实时追踪与骑行记录、电机诊断、助力调节以及防盗安全功能。",
+      "Live tracking & ride history, motor diagnostics, assist adjustment, and theft-security features.": "实时追踪与骑行记录、电机诊断、助力调节以及防盗安全功能。",
       "No App": "无 App",
       "No companion-app connectivity — the system operates standalone.": "无配套 App 连接——系统独立运行。",
       "3rd-Party App": "第三方 App",

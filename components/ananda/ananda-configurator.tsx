@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { ArrowLeft, ArrowRight, AlertTriangle, Download, FolderOpen, PanelRightOpen } from "lucide-react"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
-import { useAnandaStore, hasBikeCategory, hasCoreComponents, hasDrivetrain, hasProjectContext } from "@/lib/ananda-store"
+import { useAnandaStore, hasBikeCategory, hasCoreComponents, hasDrivetrain, hasProjectContext, hasAccessoryDetails } from "@/lib/ananda-store"
 import { getIncompleteItems } from "@/lib/ananda-validation"
 import { useReportData, generateReportPdf } from "@/lib/ananda-report"
 import { useProjectsStore } from "@/lib/ananda-projects"
@@ -67,7 +67,7 @@ export function AnandaConfigurator() {
     hasProjectContext(state),
     hasBikeCategory(state),
     hasCoreComponents(state),
-    hasDrivetrain(state), true, true, false,
+    hasDrivetrain(state), hasAccessoryDetails(state), true, false,
   ], [state])
   const unlocked = complete.map((_, index) => index === 0 || complete[index - 1])
   const [attemptedNext, setAttemptedNext] = useState(false)

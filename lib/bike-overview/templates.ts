@@ -37,6 +37,9 @@ export interface CablePlacement {
   defaultLengthMm: number
   /** Standard lengths offered in the picker, in millimetres. */
   standardLengthsMm: number[]
+  /** Manufacturing range for custom lengths. Null when no limit has been published. */
+  minLengthMm: number | null
+  maxLengthMm: number | null
 }
 
 export interface BikeTemplate {
@@ -127,9 +130,9 @@ const CHARGER_PLACEMENT: CablePlacement = {
   connectorLabel: "Charger connector",
   defaultLengthMm: 1500,
   standardLengthsMm: [1000, 1500, 2000],
+  minLengthMm: null,
+  maxLengthMm: null,
 }
-
-export const CUSTOM_LENGTH_LIMITS_MM = { min: 100, max: 3000 }
 
 const A = "/bike-overview"
 
@@ -156,6 +159,8 @@ export const BIKE_TEMPLATES: Record<BikeTemplateId, BikeTemplate> = {
         connectorLabel: "HMI signal slim",
         defaultLengthMm: 1000,
         standardLengthsMm: [500, 800, 1000, 1500],
+        minLengthMm: null,
+        maxLengthMm: null,
       },
       power: {
         points: [[394.5, 270.3], [398.1, 280.6], [407.6, 294], [427, 312.3], [432, 320.7]],
@@ -164,6 +169,8 @@ export const BIKE_TEMPLATES: Record<BikeTemplateId, BikeTemplate> = {
         connectorLabel: "Motor cable",
         defaultLengthMm: 300,
         standardLengthsMm: [200, 300, 500, 800],
+        minLengthMm: null,
+        maxLengthMm: null,
       },
       sensor: {
         points: [[522.5, 297.2], [491.5, 296.9], [452.6, 304.2], [430, 327.1]],
@@ -172,6 +179,8 @@ export const BIKE_TEMPLATES: Record<BikeTemplateId, BikeTemplate> = {
         connectorLabel: "Signal 6 pin",
         defaultLengthMm: 700,
         standardLengthsMm: [400, 700, 1000, 1400],
+        minLengthMm: null,
+        maxLengthMm: null,
       },
       charger: CHARGER_PLACEMENT,
     },
@@ -197,6 +206,8 @@ export const BIKE_TEMPLATES: Record<BikeTemplateId, BikeTemplate> = {
         connectorLabel: "HMI signal slim",
         defaultLengthMm: 1000,
         standardLengthsMm: [500, 800, 1000, 1500],
+        minLengthMm: null,
+        maxLengthMm: null,
       },
       power: {
         points: [[385.9, 268.5], [417.3, 294.9], [422.4, 303.1], [425.8, 317]],
@@ -204,6 +215,8 @@ export const BIKE_TEMPLATES: Record<BikeTemplateId, BikeTemplate> = {
         connectorLabel: "Motor cable",
         defaultLengthMm: 300,
         standardLengthsMm: [200, 300, 500, 800],
+        minLengthMm: null,
+        maxLengthMm: null,
       },
       sensor: {
         points: [[519.6, 297.3], [462, 292.7], [456.2, 294.6], [439.9, 318.4], [432.1, 324.6]],
@@ -211,6 +224,8 @@ export const BIKE_TEMPLATES: Record<BikeTemplateId, BikeTemplate> = {
         connectorLabel: "Signal 6 pin",
         defaultLengthMm: 700,
         standardLengthsMm: [400, 700, 1000, 1400],
+        minLengthMm: null,
+        maxLengthMm: null,
       },
       charger: CHARGER_PLACEMENT,
     },
@@ -242,11 +257,24 @@ export function formatLengthCm(mm: number): string {
   return `${Number.isInteger(cm) ? cm : cm.toFixed(1)}cm`
 }
 
-export function validateCustomLengthMm(mm: number): string | null {
-  const { min, max } = CUSTOM_LENGTH_LIMITS_MM
+export interface LengthLimitsMm {
+  min: number | null
+  max: number | null
+}
+
+/** Checks a custom length against the product's published range. Without a published range only a positive whole number is required. */
+export function validateCustomLengthMm(mm: number, limits: LengthLimitsMm = { min: null, max: null }): string | null {
   if (!Number.isFinite(mm)) return "Enter a length in millimetres."
   if (!Number.isInteger(mm)) return "Use a whole number of millimetres."
-  if (mm < min) return "Minimum custom length is 100 mm."
-  if (mm > max) return "Maximum custom length is 3000 mm."
+  if (mm <= 0) return "Length must be greater than 0 mm."
+  if (limits.min != null && mm < limits.min) return `Minimum length for this cable is ${limits.min} mm.`
+  if (limits.max != null && mm > limits.max) return `Maximum length for this cable is ${limits.max} mm.`
+  return null
+}
+
+export function describeLengthLimits({ min, max }: LengthLimitsMm): string | null {
+  if (min != null && max != null) return `Between ${min} and ${max} mm.`
+  if (min != null) return `At least ${min} mm.`
+  if (max != null) return `Up to ${max} mm.`
   return null
 }
