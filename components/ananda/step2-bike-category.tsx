@@ -19,13 +19,6 @@ const BIKE_CATEGORIES = [
     image: "/images/bike-category-city.jpg",
   },
   {
-    id: "Urban Commuter",
-    contentKey: "urban",
-    label: "Urban Commuter",
-    description: "Everyday urban riding with fenders, lights and racks, built for stop-and-go city traffic.",
-    image: "/images/bike-category-urban-commuter.png",
-  },
-  {
     id: "Cargo bike",
     contentKey: "cargo",
     label: "Family / Cargo",
