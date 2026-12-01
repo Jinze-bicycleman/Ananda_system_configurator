@@ -1,6 +1,8 @@
 import { createAdminClient } from "@/lib/admin/supabase-admin"
 import { PRODUCT_TABLES, type ProductRecord } from "@/lib/admin/product-schema"
 import { AdminTabs } from "@/components/admin/admin-tabs"
+import type { CableRouteRow } from "@/components/admin/cable-lengths-manager"
+import type { CompatibilityPair } from "@/components/admin/motor-compatibility-manager"
 import type { ContentRow } from "@/components/admin/content-editor"
 import type { TranslationRow } from "@/components/admin/translation-editor"
 
@@ -9,17 +11,31 @@ export const dynamic = "force-dynamic"
 export default async function AdminPage() {
   const supabase = createAdminClient()
 
-  const [content, translations, settings, ...products] = await Promise.all([
+  const [cableRoutes, content, translations, settings, compatibility, ...products] = await Promise.all([
+    supabase
+      .from("cable_routes")
+      .select("id, cable_key, title, from_label, to_label, default_length_mm, min_length_mm, max_length_mm, is_active, sort_order, cable_route_length_options(length_mm, is_active)")
+      .order("sort_order"),
     supabase.from("site_content").select("key, label, section, kind, value, sort_order").order("sort_order"),
     supabase.from("site_translations").select("locale, source, value"),
     supabase.from("app_settings").select("value").eq("key", "signup_invite_code").maybeSingle(),
+    supabase.from("motor_controller_compatibility").select("motor_id, controller_id"),
     ...PRODUCT_TABLES.map((t) => supabase.from(t.table).select("*").order("sort_order").order("model")),
   ])
 
   const productData = Object.fromEntries(
     PRODUCT_TABLES.map((t, i) => [t.table, (products[i].data ?? []) as unknown as ProductRecord[]]),
   )
-  const loadError = [content, translations, settings, ...products].find((r) => r.error)?.error?.message
+  const cables: CableRouteRow[] = ((cableRoutes.data ?? []) as unknown as (Omit<CableRouteRow, "lengths"> & {
+    cable_route_length_options: { length_mm: number; is_active: boolean }[]
+  })[]).map(({ cable_route_length_options, ...route }) => ({
+    ...route,
+    lengths: cable_route_length_options
+      .filter((o) => o.is_active)
+      .map((o) => o.length_mm)
+      .sort((a, b) => a - b),
+  }))
+  const loadError = [cableRoutes, content, translations, settings, compatibility, ...products].find((r) => r.error)?.error?.message
   const inviteCode = String((settings.data as { value?: string } | null)?.value ?? "")
 
   return (
@@ -40,6 +56,8 @@ export default async function AdminPage() {
         products={productData}
         translations={(translations.data ?? []) as TranslationRow[]}
         inviteCode={inviteCode}
+        cables={cables}
+        compatibility={(compatibility.data ?? []) as CompatibilityPair[]}
       />
     </div>
   )

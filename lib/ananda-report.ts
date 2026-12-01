@@ -6,7 +6,7 @@
 // consumes the exact same shape so the downloaded file can never drift from
 // what the user reviewed on screen.
 
-import { useAnandaStore, hasThirdPartySupplier, thirdPartyModelOf, sellRegionName, type AnandaConfig, type PackageItemKey } from "@/lib/ananda-store"
+import { useAnandaStore, hasThirdPartySupplier, thirdPartyModelOf, sellRegionName, isUnitedStatesMarket, showsChargerSection, CHARGING_PORT_ENABLED, accessoryDetailState, ACCESSORY_DETAIL_KEYS, type AnandaConfig, type PackageItemKey, type AccessoryDetailKey } from "@/lib/ananda-store"
 import { aAccessories, cablePresets } from "@/lib/ananda-data"
 import { useMotors, useControllers, useDisplays, useBatteries, useMotorAssistModes, useSpeedSensors, useBikeComponents, batteryDischargeLabel, batteryNormalDischargeLabel, batteryCapacityAhLabel, batteryEnergyWhLabel, CHARGERS, CHARGING_PORTS } from "@/lib/ananda-packages"
 import { cableValue } from "./cable-connections"
@@ -72,6 +72,8 @@ export function useReportData(config?: AnandaConfig) {
   const speedSensor = speedSensors.find((x) => x.id === s.speedSensorId) ?? null
   const speedSensorModel = speedSensor?.model ?? s.speedSensorId ?? null
   const bikeComponentModel = (id: string) => bikeComponents.find((c) => c.id === id)?.model ?? id
+  const spiderId = s.bikeComponentSelections.spider ?? null
+  const spiderOffsetMm = spiderId ? bikeComponents.find((c) => c.id === spiderId)?.offset_mm ?? null : null
 
   const motor = motors.find((m) => m.id === s.motorId) ?? null
   const controller = controllers.find((c) => c.id === s.controllerId) ?? null
@@ -85,9 +87,16 @@ export function useReportData(config?: AnandaConfig) {
   const speedSensorSkipped = s.skippedItems.includes("speedSensorId")
   const batterySkipped = s.skippedItems.includes("batteryId")
 
-  let systemWeightKg = 0
-  if (motor?.weight_kg) systemWeightKg += motor.weight_kg
-  if (battery?.weight_kg) systemWeightKg += battery.weight_kg
+  const isUsMarket = isUnitedStatesMarket(s)
+
+  // Electric brake is only reported once the bike is marked as equipped; brand/model may be deferred.
+  const electricBrake = s.electricBrakesStatus === "equipped"
+    ? {
+        pending: accessoryDetailState(s, "electricBrakes") === "pending",
+        brand: s.electricBrakesBrand.trim(),
+        model: s.electricBrakesModel.trim(),
+      }
+    : null
 
   const isMid = s.driveType === "mid"
 
@@ -138,15 +147,36 @@ export function useReportData(config?: AnandaConfig) {
   if (!isMid) pushScope(packageItemScope("controllerId", controller?.model ?? null))
   pushScope(packageItemScope("displayId", display?.model ?? null))
   pushScope(packageItemScope("batteryId", battery?.model ?? null))
-  pushScope(packageItemScope("chargerId", charger?.model ?? null))
-  pushScope(packageItemScope("chargingPortId", chargingPort?.model ?? null))
+  if (showsChargerSection(s)) {
+    pushScope(packageItemScope("chargerId", charger?.model ?? null))
+    if (CHARGING_PORT_ENABLED) pushScope(packageItemScope("chargingPortId", chargingPort?.model ?? null))
+  }
   if (!speedSensorSkipped) pushScope(packageItemScope("speedSensorId", speedSensorModel))
   if (!isMid && !torqueSensorSkipped) pushScope(packageItemScope("torqueSensorId", s.torqueSensorId))
   if (!isMid && !s.skippedItems.includes("cadenceSensorId")) pushScope(packageItemScope("cadenceSensorId", s.cadenceSensorId))
   for (const [category, id] of Object.entries(s.bikeComponentSelections)) {
-    if (id) scopeOfSupplyItems.push({ label: category.charAt(0).toUpperCase() + category.slice(1), value: bikeComponentModel(id) })
+    if (id) {
+      const offsetSuffix = category === "spider" && spiderOffsetMm != null ? ` (${spiderOffsetMm} mm offset)` : ""
+      scopeOfSupplyItems.push({ label: category.charAt(0).toUpperCase() + category.slice(1), value: bikeComponentModel(id) + offsetSuffix })
+    }
   }
-  for (const a of accessories) scopeOfSupplyItems.push({ label: a.category.toUpperCase(), value: a.name })
+  const brandModel = (brand: string, model: string) => [brand.trim(), model.trim()].filter(Boolean).join(" ")
+  const pendingLabel = "Pending — to be completed later"
+  const detailValue = (key: AccessoryDetailKey, brand: string, model: string) =>
+    accessoryDetailState(s, key) === "pending" ? pendingLabel : brandModel(brand, model)
+
+  // Lighting: product info is only relevant once the bike is marked as equipped.
+  if (s.lightingStatus === "equipped") {
+    scopeOfSupplyItems.push({ label: "Lighting", value: detailValue("lighting", s.lightingBrand, s.lightingModel) || pendingLabel })
+    for (const a of accessories.filter((x) => x.category === "lights")) scopeOfSupplyItems.push({ label: "Lighting option", value: a.name })
+  }
+  for (const a of accessories.filter((x) => x.category !== "lights")) {
+    const details = a.category === "throttle" ? detailValue("throttle", s.throttleBrand, s.throttleModel) : ""
+    scopeOfSupplyItems.push({ label: a.category.toUpperCase(), value: details ? `${a.name} (${details})` : a.name })
+  }
+  if (s.electricBrakesStatus === "equipped") {
+    scopeOfSupplyItems.push({ label: "Electric Brakes", value: detailValue("electricBrakes", s.electricBrakesBrand, s.electricBrakesModel) || pendingLabel })
+  }
   for (const a of s.customAccessories) scopeOfSupplyItems.push({ label: "Custom Accessory", value: a.name || "Untitled" })
   scopeOfSupplyItems.push({ label: "Cable & Harness Set", value: `${cableRows.length} connections specified` })
 
@@ -165,6 +195,12 @@ export function useReportData(config?: AnandaConfig) {
   }
   if (s.accessoryIds.some((id) => id === "ACC-TH01" || id === "ACC-THO")) {
     salesConsultationItems.push("Throttle: requires a physical sample for system integration testing.")
+  }
+  const pendingAccessoryLabels: Record<AccessoryDetailKey, string> = { lighting: "Lighting", throttle: "Throttle", electricBrakes: "Electric brakes" }
+  for (const key of ACCESSORY_DETAIL_KEYS) {
+    if (accessoryDetailState(s, key) === "pending") {
+      salesConsultationItems.push(`${pendingAccessoryLabels[key]}: brand and model still to be provided.`)
+    }
   }
   if (s.customAccessories.length > 0) {
     salesConsultationItems.push(
@@ -200,7 +236,9 @@ export function useReportData(config?: AnandaConfig) {
           riderWeightKg: s.climbingRiderWeightKg,
           bikeWeightKg: 25,
           wheelRadiusMetres,
-          drivetrainEfficiency: motor?.drivetrain_efficiency ?? null,
+          isGearHub: s.drivetrainSystemKind === "gear_hub" && !(s.driveType === "hub" && s.hubDrivePosition === "rear"),
+          hubGearDownRatio: s.hubGearDownRatio,
+          drivePosition: s.driveType === "hub" ? s.hubDrivePosition : null,
         })
       : null
   const climbing = {
@@ -224,7 +262,8 @@ export function useReportData(config?: AnandaConfig) {
     torqueSensorSkipped,
     speedSensorSkipped,
     batterySkipped,
-    systemWeightKg,
+    isUsMarket,
+    electricBrake,
     isMid,
     cableRows,
     harnessSlots,
@@ -233,6 +272,7 @@ export function useReportData(config?: AnandaConfig) {
     climbing,
     scopeOfSupplyItems,
     salesConsultationItems,
+    spiderOffsetMm,
   }
 }
 
@@ -250,7 +290,11 @@ function driveTypeLabel(driveType: AnandaConfig["driveType"]) {
 export interface ReportMeta {
   projectName?: string
   brandName?: string
+  /** Unique project reference, printed top-right on the report. */
+  referenceNumber?: string
 }
+
+const PENDING_DETAIL_LABEL = "Pending — to be completed later"
 
 function fileSafe(value: string) {
   return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
@@ -258,7 +302,7 @@ function fileSafe(value: string) {
 
 export async function generateReportPdf(data: ReportData, meta: ReportMeta = {}) {
   const { jsPDF } = await import("jspdf")
-  const { s, motor, controller, display, battery, charger, chargingPort, speedSensorModel, accessories, torqueSensorSkipped, speedSensorSkipped, batterySkipped, systemWeightKg, isMid, cableRows, thirdPartyItems, climbing, scopeOfSupplyItems, salesConsultationItems } = data
+  const { s, motor, controller, display, battery, charger, chargingPort, speedSensorModel, accessories, torqueSensorSkipped, speedSensorSkipped, batterySkipped, isUsMarket, electricBrake, isMid, cableRows, thirdPartyItems, climbing, scopeOfSupplyItems, salesConsultationItems, spiderOffsetMm } = data
 
   const doc = new jsPDF({ unit: "pt", format: "a4" })
   const pageWidth = doc.internal.pageSize.getWidth()
@@ -351,6 +395,10 @@ export async function generateReportPdf(data: ReportData, meta: ReportMeta = {})
   doc.setFontSize(14)
   doc.setTextColor(255, 255, 255)
   doc.text("ANANDA — FINAL CONFIGURATION REPORT", marginX, 26)
+  if (meta.referenceNumber) {
+    doc.setFontSize(9)
+    doc.text(`Reference No.: ${meta.referenceNumber}`, pageWidth - marginX, 26, { align: "right" })
+  }
   y = 64
   doc.setFont("helvetica", "normal")
   doc.setFontSize(9)
@@ -361,26 +409,12 @@ export async function generateReportPdf(data: ReportData, meta: ReportMeta = {})
   doc.text([projectLine, `Generated ${new Date().toLocaleString()}`].filter(Boolean).join("   |   "), marginX, y)
   y += 22
 
-  // ─── 3rd Party Supplier Notice ───
-  if (thirdPartyItems.length > 0) {
-    sectionTitle("3rd Party Supplier Components")
-    for (const item of thirdPartyItems) row(item.label, item.summary || "Name not provided", true)
-    paragraph(
-      "Using 3rd party components requires full technical documents and component samples for integration and compatibility testing. This introduces extra cost and delivery time; contact sales for details.",
-    )
-  }
-
-  // ─── Risks & Assumptions ───
-  sectionTitle("Risks & Assumptions")
-  paragraph("Configuration is compatible with the selected regulation based on rated power and speed limit inputs.")
-  paragraph("Complete bicycle certification requires final vehicle testing and validation; this report is a planning estimate only.")
-
   // ─── Project Context ───
   sectionTitle("Project Context")
   row("Sell Market", sellRegionName(s) ?? "—")
   row("Regulation", s.regulation ?? "—")
   row("Speed Limit", s.speedLimitKmh ? `${s.speedLimitKmh} km/h` : "—")
-  row("Rated Power", s.ratedPowerW ? `${s.ratedPowerW} W` : "—")
+  if (!isUsMarket) row("Rated Power", s.ratedPowerW ? `${s.ratedPowerW} W` : "—")
   row("Bike Category", s.bikeCategory ?? "—")
   row("Wheel Size", s.wheelSize ?? "—")
   row("Tyre Width", s.tyreWidth ?? "—")
@@ -390,8 +424,12 @@ export async function generateReportPdf(data: ReportData, meta: ReportMeta = {})
   sectionTitle("Drive System & Package")
   row("Drive Type", driveTypeLabel(s.driveType))
   row("Voltage Platform", s.voltagePlatform ? `${s.voltagePlatform}V` : "—")
-  row("Motor Package", motor ? motor.model : "—")
-  row("Motor Power", motor?.rated_power_w ? `${motor.rated_power_w}W` : "—")
+
+  // ─── Motor Package ───
+  sectionTitle("Motor Package")
+  row("Motor Model", motor ? motor.model : "—")
+  row("Rated Power", motor?.rated_power_w ? `${motor.rated_power_w} W` : "—")
+  row("Peak Power", motor?.peak_power_w ? `${motor.peak_power_w} W` : "—")
   row("Motor Torque", motor?.torque_nm ? `${motor.torque_nm} Nm` : "—")
   if (motor?.weight_kg) row("Motor Weight", `${motor.weight_kg} kg`)
 
@@ -409,6 +447,7 @@ export async function generateReportPdf(data: ReportData, meta: ReportMeta = {})
   // ─── Drivetrain ───
   sectionTitle("Drivetrain")
   if (s.selectedChainringTeeth != null) row("Chainring (Bike Components)", `${s.selectedChainringTeeth}T`)
+  if (spiderOffsetMm != null) row("Spider Offset", `${spiderOffsetMm} mm`)
   if (s.frontTeeth != null) row("Front Chainring", `${s.frontTeeth}T`)
   if (s.rearTeeth != null) row("Smallest Rear Sprocket", `${s.rearTeeth}T`)
   if (s.largestRearTeeth != null) row("Largest Rear Sprocket", `${s.largestRearTeeth}T`)
@@ -427,13 +466,19 @@ export async function generateReportPdf(data: ReportData, meta: ReportMeta = {})
   const batteryDischarge = battery ? batteryDischargeLabel(battery, s.voltagePlatform) : null
   if (batteryDischarge) row("Max Discharge Current", batteryDischarge)
   if (battery?.weight_kg) row("Battery Weight", `${battery.weight_kg} kg`)
-  pkgRow("chargerId", charger ? charger.model : "—")
-  pkgRow("chargingPortId", chargingPort ? chargingPort.model : "—")
+  if (showsChargerSection(s)) {
+    pkgRow("chargerId", charger ? charger.model : "—")
+    if (CHARGING_PORT_ENABLED) pkgRow("chargingPortId", chargingPort ? chargingPort.model : "—")
+  }
 
   // ─── Accessories ───
-  if (accessories.length > 0) {
+  if (accessories.length > 0 || electricBrake) {
     sectionTitle("Accessories")
     for (const a of accessories) row(a.category.toUpperCase(), a.name)
+    if (electricBrake) {
+      row("Electric Brake Brand", electricBrake.pending ? PENDING_DETAIL_LABEL : electricBrake.brand || "—")
+      row("Electric Brake Model", electricBrake.pending ? PENDING_DETAIL_LABEL : electricBrake.model || "—")
+    }
   }
 
   // ─── Climbing Ability ───
@@ -486,15 +531,6 @@ export async function generateReportPdf(data: ReportData, meta: ReportMeta = {})
     for (const slot of data.harnessSlots) row(slot.label, `${slot.model ?? "empty"}${slot.model ? ` · ${harnessLengthLabel(slot)}` : ""}`)
   }
 
-  // ─── System Weight Estimate ───
-  if (systemWeightKg > 0) {
-    sectionTitle("System Weight Estimate")
-    if (motor?.weight_kg) row("Motor", `${motor.weight_kg} kg`)
-    if (battery?.weight_kg) row("Battery", `${battery.weight_kg} kg`)
-    row("Total (Motor + Battery)", `${systemWeightKg.toFixed(1)} kg`)
-    paragraph("Weight estimate includes motor and battery only. Accessories, sensors, and ancillary components are not included in this total.")
-  }
-
   // ─── Scope of Supply ───
   sectionTitle("Scope of Supply")
   for (const item of scopeOfSupplyItems) row(item.label, item.value, item.thirdParty)
@@ -528,6 +564,20 @@ export async function generateReportPdf(data: ReportData, meta: ReportMeta = {})
     doc.text(label, marginX + 24, y)
     y += 16
   }
+
+  // ─── 3rd Party Supplier Notice ───
+  if (thirdPartyItems.length > 0) {
+    sectionTitle("3rd Party Supplier Components")
+    for (const item of thirdPartyItems) row(item.label, item.summary || "Name not provided", true)
+    paragraph(
+      "Using 3rd party components requires full technical documents and component samples for integration and compatibility testing. This introduces extra cost and delivery time; contact sales for details.",
+    )
+  }
+
+  // ─── Assumptions ───
+  sectionTitle("Assumptions")
+  paragraph("Configuration is compatible with the selected regulation based on rated power and speed limit inputs.")
+  paragraph("Complete bicycle certification requires final vehicle testing and validation; this report is a planning estimate only.")
 
   const safeName = meta.projectName ? fileSafe(meta.projectName) : ""
   doc.save(safeName ? `ananda-${safeName}-report.pdf` : "ananda-configuration-report.pdf")

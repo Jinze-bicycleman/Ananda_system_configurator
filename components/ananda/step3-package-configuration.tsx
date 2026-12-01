@@ -1,12 +1,14 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { useAnandaStore, hasThirdPartySupplier, thirdPartyModelOf, type PackageItemKey } from "@/lib/ananda-store"
+import { useAnandaStore, hasThirdPartySupplier, thirdPartyModelOf, showsChargerSection, CHARGING_PORT_ENABLED, type PackageItemKey } from "@/lib/ananda-store"
 import {
   useControllers,
   useDisplays,
   useBatteries,
   usePackageMotors,
+  useMotorControllerCompatibility,
+  compatibleControllerIdsFor,
   useSpeedSensors,
   useCadenceSensors,
   useTorqueSensors,
@@ -38,10 +40,11 @@ import {
 import { StepHeader, SectionLabel, TechSpecRow, ChooseOverlay } from "./ui-primitives"
 import { StatusBadge } from "./status-badge"
 import { ProductImageLightbox } from "./product-image-lightbox"
+import { ProductImageCarousel } from "./product-image-carousel"
 import { FullSpecDialog, type Spec } from "./full-spec-dialog"
 import { cn } from "@/lib/utils"
 import { useT } from "@/lib/i18n/provider"
-import { CheckCircle2, ChevronDown, Image as ImageIcon, Ban, RotateCcw, Loader2, Radio, ZoomIn, Truck, AlertTriangle } from "lucide-react"
+import { CheckCircle2, ChevronDown, Image as ImageIcon, Ban, RotateCcw, Loader2, Radio, ZoomIn, Truck, Info, Upload } from "lucide-react"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -74,6 +77,7 @@ function OptionCard({
 }) {
   const t = useT()
   const [lightboxOpen, setLightboxOpen] = useState(false)
+  const [lightboxStart, setLightboxStart] = useState(0)
   const [specOpen, setSpecOpen] = useState(false)
   const allSpecs = [...specs, ...(fullSpecs ?? [])]
   const hasFullSpecs = allSpecs.some((sp) => sp.value != null)
@@ -94,30 +98,17 @@ function OptionCard({
           </div>
         )}
         {images.length > 0 ? (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
+          <ProductImageCarousel
+            title={title}
+            images={images}
+            selected={selected}
+            onEnlarge={(index) => {
+              setLightboxStart(index)
               setLightboxOpen(true)
             }}
-            aria-label={t("Enlarge image of {title}", { title }) + (images.length > 1 ? ` (${t("{count} images", { count: images.length })})` : "")}
-            className={cn(
- "group relative flex h-24 shrink-0 cursor-zoom-in items-center justify-center overflow-hidden",
-              selected ? "bg-primary/5" : "bg-surface",
-            )}
-          >
-            <img src={images[0] || "/placeholder.svg"} alt={title} className="relative z-10 max-h-16 object-contain" crossOrigin="anonymous" />
-            <span className="absolute bottom-1.5 right-1.5 z-20 flex h-6 w-6 items-center justify-center rounded-md border border-border bg-background/90 text-muted-foreground transition-colors group-hover:border-primary group-hover:text-primary">
-              <ZoomIn className="h-3.5 w-3.5" />
-            </span>
-            {images.length > 1 && (
-              <span className="absolute bottom-1.5 left-1.5 z-20 rounded-md border border-border bg-background/90 px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground">
-                1 / {images.length}
-              </span>
-            )}
-          </button>
+          />
         ) : (
-          <div className={cn("flex h-24 shrink-0 items-center justify-center", selected ? "bg-primary/5" : "bg-surface")}>
+          <div className={cn("flex h-32 shrink-0 items-center justify-center", selected ? "bg-primary/10" : "bg-surface")}>
             <ImageIcon className={cn("w-8 h-8", selected ? "text-primary/40" : "text-border")} />
           </div>
         )}
@@ -144,7 +135,7 @@ function OptionCard({
           )}
         </div>
       </div>
-      <ProductImageLightbox title={title} images={images} open={lightboxOpen} onOpenChange={setLightboxOpen} />
+      <ProductImageLightbox title={title} images={images} open={lightboxOpen} startIndex={lightboxStart} onOpenChange={setLightboxOpen} />
       <FullSpecDialog title={title} specs={allSpecs} images={images} datasheetUrl={datasheetUrl} open={specOpen} onOpenChange={setSpecOpen} />
     </>
   )
@@ -328,6 +319,8 @@ interface ConfigRowProps {
   optionsLoading?: boolean
   expanded: boolean
   onToggleExpanded: () => void
+  /** Visual position in the step's flex column (hub systems reorder the sections). */
+  order?: number
 }
 
 // The accordion's expand/collapse state is fully independent of product
@@ -348,6 +341,7 @@ function ConfigRow({
   optionsLoading,
   expanded,
   onToggleExpanded,
+  order,
 }: ConfigRowProps) {
   const s = useAnandaStore()
   const t = useT()
@@ -371,9 +365,10 @@ function ConfigRow({
   return (
     <section
       id={`config-${itemKey}`}
-      className={cn("mb-6 rounded-lg border", emphasize ? "border-primary/40 bg-primary/[0.02] p-4" : "border-transparent")}
+      style={order != null ? { order } : undefined}
+      className={cn("mb-8 rounded-lg border bg-card p-4 sm:p-5", emphasize ? "border-primary/40" : "border-border")}
     >
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <SectionLabel>{label}</SectionLabel>
           {emphasize && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{t("Core component")}</span>}
@@ -456,9 +451,9 @@ function ConfigRow({
             }}
           >
             <AlertDialogHeader>
-              <div className="flex items-center gap-2 text-warning">
-                <AlertTriangle className="h-5 w-5" aria-hidden="true" />
-                <span className="text-sm font-semibold">{t("Warning")}</span>
+              <div className="flex items-center gap-2 text-primary">
+                <Info className="h-5 w-5" aria-hidden="true" />
+                <span className="text-sm font-semibold">{t("Note")}</span>
               </div>
               <AlertDialogTitle className="text-lg font-semibold text-graphite">
                 {t("3rd party {item}", { item: label })}
@@ -467,6 +462,16 @@ function ConfigRow({
                 {t("When using 3rd party components, we need full technical documents and a component sample for integration and compatibility testing. This will introduce extra cost and delivery time. Please contact sales for details.")}
               </AlertDialogDescription>
             </AlertDialogHeader>
+            <div
+              aria-disabled="true"
+              className="flex items-center gap-3 rounded-md border border-dashed border-border bg-secondary/40 px-4 py-3 text-muted-foreground"
+            >
+              <Upload className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-graphite">{t("Technical documentation")}</p>
+                <p className="text-xs">{t("File upload will be available soon. For now, please send documents to your Ananda contact.")}</p>
+              </div>
+            </div>
             <AlertDialogFooter>
               <AlertDialogCancel className="text-sm font-semibold">{t("Back")}</AlertDialogCancel>
               <AlertDialogAction
@@ -501,7 +506,9 @@ function PedalSensorRowSection({
   onToggleExpanded,
   skipped,
   onToggleSkip,
+  order,
 }: {
+  order?: number
   itemKey: "torqueSensorId" | "cadenceSensorId"
   label: string
   sensors: PedalSensorRow[]
@@ -517,6 +524,7 @@ function PedalSensorRowSection({
 
   return (
     <ConfigRow
+      order={order}
       itemKey={itemKey}
       label={label}
       required={false}
@@ -545,7 +553,7 @@ function PedalSensorRowSection({
           <OptionCard
             key={sensor.id}
             title={sensor.model}
-            images={productImages(sensor.image_url)}
+            images={productImages(sensor.image_url, sensor.image_urls)}
             datasheetUrl={sensor.datasheet_url}
             specs={[
               { label: "Mounting", value: sensor.mounting_position },
@@ -563,16 +571,81 @@ function PedalSensorRowSection({
   )
 }
 
+/** Hub systems: which wheel the motor drives. Chosen first because it decides the motor list and torque model. */
+function DrivePositionSection({ order }: { order: number }) {
+  const s = useAnandaStore()
+  const t = useT()
+  const options = [
+    { id: "front" as const, label: t("Front Drive"), description: t("Motor in the front wheel. Torque is delivered to the front wheel only; rider torque is not added.") },
+    { id: "rear" as const, label: t("Rear Drive"), description: t("Motor in the rear wheel. Rider torque through the chain is added to the motor torque.") },
+  ]
+  return (
+    <section id="config-hubDrivePosition" style={{ order }} className="mb-8 rounded-lg border border-primary/40 bg-card p-4 sm:p-5">
+      <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-border pb-3">
+        <SectionLabel>{t("Drive Position")}</SectionLabel>
+        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{t("Required")}</span>
+      </div>
+      <div role="radiogroup" aria-label={t("Hub motor drive position")} className="grid gap-3 sm:grid-cols-2">
+        {options.map((option) => {
+          const active = s.hubDrivePosition === option.id
+          return (
+            <button
+              key={option.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => s.setHubDrivePosition(option.id)}
+              className={cn(
+                "rounded-lg border p-4 text-left transition-colors",
+                active ? "border-primary bg-primary/5" : "border-border bg-card hover:border-primary/50",
+              )}
+            >
+              <span className="flex items-center gap-2 text-sm font-semibold text-primary">
+                {active && <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
+                {option.label}
+              </span>
+              <span className="mt-1 block text-xs text-muted-foreground">{option.description}</span>
+            </button>
+          )
+        })}
+      </div>
+      <p className="mt-3 text-xs text-muted-foreground">
+        {t("Changing the drive position clears the selected motor, controller and torque sensor.")}
+      </p>
+    </section>
+  )
+}
+
+/** Shown instead of the torque sensor picker when the selected hub motor already has one built in. */
+function IntegratedTorqueSensorNotice({ order }: { order: number }) {
+  const t = useT()
+  return (
+    <section id="config-torqueSensorId" style={{ order }} className="mb-8 rounded-lg border border-border bg-card p-4 sm:p-5">
+      <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-border pb-3">
+        <SectionLabel>{t("Torque Sensor")}</SectionLabel>
+        <StatusBadge variant="not-required" label={t("Integrated")} />
+      </div>
+      <p className="flex items-start gap-2 text-sm text-muted-foreground">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+        {t("This motor includes an integrated torque sensor, so no separate torque sensor is needed.")}
+      </p>
+    </section>
+  )
+}
+
 export function Step3PackageConfiguration() {
   const s = useAnandaStore()
   const t = useT()
   const isHub = s.driveType === "hub"
+  // Hub systems get a dedicated section order; mid-drive keeps the document order (order stays undefined).
+  const sectionOrder = (n: number) => (isHub ? n : undefined)
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => Object.fromEntries(SECTION_KEYS.map((k) => [k, true])))
   const toggleExpanded = (key: string) => setExpanded((prev) => ({ ...prev, [key]: !prev[key] }))
 
-  const { motors: compatibleMotors, isLoading: motorsLoading } = usePackageMotors(s.driveType, s.voltagePlatform)
+  const { motors: compatibleMotors, isLoading: motorsLoading } = usePackageMotors(s.driveType, s.voltagePlatform, s.hubDrivePosition)
   const { controllers, isLoading: controllersLoading } = useControllers()
+  const { pairs: motorControllerPairs } = useMotorControllerCompatibility()
   const { displays, isLoading: displaysLoading } = useDisplays()
   const { batteries, isLoading: batteriesLoading } = useBatteries()
   const { speedSensors: allSpeedSensors, isLoading: speedSensorsLoading } = useSpeedSensors()
@@ -582,7 +655,9 @@ export function Step3PackageConfiguration() {
   const cadenceSensors = sensorsForPlatform(allCadenceSensors, s.driveType)
   const torqueSensors = sensorsForPlatform(allTorqueSensors, s.driveType)
 
-  const compatibleControllers = controllers.filter((c) => c.compatible_motor_type === "hub" && c.voltage_v === s.voltagePlatform)
+  // Hub controllers come only from the admin-managed motor/controller compatibility table; nothing is inferred.
+  const compatibleControllerIds = compatibleControllerIdsFor(motorControllerPairs, s.motorId)
+  const compatibleControllers = controllers.filter((c) => compatibleControllerIds.includes(c.id))
   const compatibleBatteries = batteries.filter((b) => batterySupportsVoltage(b, s.voltagePlatform))
   const compatibleChargers = chargersForVoltage(s.voltagePlatform)
   const { components: bikeComponents, isLoading: bikeComponentsLoading } = useBikeComponents()
@@ -635,14 +710,17 @@ export function Step3PackageConfiguration() {
   }
 
   return (
-    <div>
+    <div className="flex flex-col">
       <StepHeader
         step={3}
         title={t("Package Configuration")}
-        subtitle={t("Choose the components for your system from compatible Ananda products. Every part except the motor can instead be sourced from your own 3rd party supplier, or marked as not needed where allowed.")}
+        subtitle={t("Choose the components for your system from compatible Ananda products.")}
       />
 
+      {isHub && <DrivePositionSection order={1} />}
+
       <ConfigRow
+        order={sectionOrder(2)}
         itemKey="motorId"
         label={t("Motor")}
         required
@@ -650,7 +728,7 @@ export function Step3PackageConfiguration() {
         skippable={false}
         skipped={false}
         onToggleSkip={() => {}}
-        hasOptions={compatibleMotors.length > 0}
+        hasOptions={compatibleMotors.length > 0 || (isHub && !s.hubDrivePosition)}
         optionsLoading={motorsLoading}
         expanded={expanded.motorId}
         onToggleExpanded={() => toggleExpanded("motorId")}
@@ -660,28 +738,33 @@ export function Step3PackageConfiguration() {
               <p className="text-sm font-semibold text-primary">{selectedMotor.model}</p>
               <p className="text-xs text-muted-foreground">
                 {selectedMotor.voltage_v}V · {selectedMotor.torque_nm ?? "—"}Nm · {selectedMotor.rated_power_w ?? "—"}W {t("rated")}
-                {selectedMotor.shaft_interface ? ` · ${selectedMotor.shaft_interface} ${t("shaft")}` : ""}
+                {selectedMotor.shaft_interface ? ` · ${selectedMotor.shaft_interface} ${t("axle")}` : ""}
               </p>
             </div>
           )
         }
       >
+        {isHub && !s.hubDrivePosition ? (
+          <p className="text-sm text-muted-foreground">{t("Choose a drive position above to see compatible hub motors.")}</p>
+        ) : (
         <div className="product-option-grid">
           {compatibleMotors.map((m: MotorRow) => (
             <OptionCard
               key={m.id}
               title={m.model}
-              images={productImages(m.image_url, m.image_path)}
+              images={productImages(m.image_url, m.image_path, m.image_urls)}
               datasheetUrl={m.datasheet_url}
               specs={[
                 { label: "Torque", value: m.torque_nm ? `${m.torque_nm}Nm` : null },
                 { label: "Rated Power", value: m.rated_power_w ? `${m.rated_power_w}W` : null },
                 { label: "Peak Power", value: m.peak_power_w ? `${m.peak_power_w}W` : null },
                 { label: "Weight", value: m.weight_kg ? `${m.weight_kg}kg` : null },
-                { label: "Shaft Type", value: m.shaft_interface },
+                { label: "Axle Type", value: m.shaft_interface },
               ]}
               fullSpecs={[
                 { label: "Motor Type", value: m.motor_type === "mid_drive" ? t("Mid-Drive") : t("Hub Motor") },
+                { label: "Drive Position", value: m.drive_position ? (m.drive_position === "front" ? t("Front Drive") : t("Rear Drive")) : null },
+                { label: "Torque Sensor", value: m.motor_type === "hub" && m.integrated_torque_sensor ? t("Integrated") : null },
                 { label: "Voltage", value: `${m.voltage_v}V` },
                 { label: "Speed", value: m.rpm ? `${m.rpm} rpm` : null },
                 { label: "Max Efficiency", value: m.max_efficiency },
@@ -699,13 +782,20 @@ export function Step3PackageConfiguration() {
                 { label: "Description", value: m.short_description },
               ]}
               selected={s.motorId === m.id}
-              onSelect={() => s.setField("motorId", m.id)}
+              onSelect={() =>
+                s.selectMotor(m.id, {
+                  compatibleControllerIds: compatibleControllerIdsFor(motorControllerPairs, m.id),
+                  integratedTorqueSensor: m.integrated_torque_sensor === true,
+                })
+              }
             />
           ))}
         </div>
+        )}
       </ConfigRow>
 
       <ConfigRow
+        order={sectionOrder(8)}
         itemKey="batteryId"
         label={t("Battery")}
         required
@@ -732,7 +822,7 @@ export function Step3PackageConfiguration() {
             <OptionCard
               key={b.id}
               title={b.model}
-              images={productImages(b.image_url, b.image_path)}
+              images={productImages(b.image_url, b.image_path, b.image_urls)}
               datasheetUrl={b.datasheet_url}
               specs={[
                 { label: "Energy", value: batteryEnergyWhLabel(b, s.voltagePlatform) },
@@ -762,6 +852,7 @@ export function Step3PackageConfiguration() {
       </ConfigRow>
 
       <ConfigRow
+        order={sectionOrder(4)}
         itemKey="displayId"
         label={t("Display (HMI)")}
         required
@@ -808,12 +899,12 @@ export function Step3PackageConfiguration() {
             <OptionCard
               key={d.id}
               title={d.model}
-              images={productImages(d.image_url, d.image_path)}
+              images={productImages(d.image_url, d.image_path, d.image_urls)}
               datasheetUrl={d.datasheet_url}
               specs={[
                 { label: "Size", value: d.size },
                 { label: "Protocol", value: protocolForSelection(d.communication_protocol) },
-                { label: "Display Material", value: d.display_material },
+                { label: "Display Technology", value: d.display_material },
                 { label: "Mounting", value: d.mounting_position },
               ]}
               fullSpecs={[
@@ -833,13 +924,13 @@ export function Step3PackageConfiguration() {
       </ConfigRow>
 
       <ConfigRow
+        order={sectionOrder(7)}
         itemKey="speedSensorId"
         label={t("Speed Sensor")}
         required
         skippable={false}
         skipped={false}
         onToggleSkip={() => {}}
-        thirdPartyKey="speedSensorId"
         hasOptions={speedSensors.length > 0}
         optionsLoading={speedSensorsLoading}
         expanded={expanded.speedSensorId}
@@ -850,8 +941,7 @@ export function Step3PackageConfiguration() {
               <p className="text-sm font-semibold text-primary">{selectedSpeedSensor.model}</p>
               <p className="text-xs text-muted-foreground">
                 {speedSensorTypeLabel(selectedSpeedSensor.mounting_position)} · {selectedSpeedSensor.connector_type ?? "—"}
-                {selectedSpeedSensor.cable_length_mm ? ` · ${(selectedSpeedSensor.cable_length_mm / 1000).toFixed(1)}m ${t("lead")}` : ""}
-                    {selectedSpeedSensor.waterproof ? ` · ${selectedSpeedSensor.waterproof}` : ""}
+                {selectedSpeedSensor.waterproof ? ` · ${selectedSpeedSensor.waterproof}` : ""}
               </p>
             </div>
           )
@@ -862,13 +952,12 @@ export function Step3PackageConfiguration() {
             <OptionCard
               key={sensor.id}
               title={sensor.model}
-              images={productImages(sensor.image_url)}
+              images={productImages(sensor.image_url, sensor.image_urls)}
               datasheetUrl={sensor.datasheet_url}
               specs={[
                 { label: "Type", value: speedSensorTypeLabel(sensor.mounting_position) },
                 { label: "Mounting", value: sensor.mounting_position },
                 { label: "Connector", value: sensor.connector_type },
-                { label: "Lead length", value: sensor.cable_length_mm ? `${(sensor.cable_length_mm / 1000).toFixed(1)}m` : null },
                 { label: "Waterproof", value: sensor.waterproof },
               ]}
               selected={s.speedSensorId === sensor.id}
@@ -878,7 +967,9 @@ export function Step3PackageConfiguration() {
         </div>
       </ConfigRow>
 
+      {showsChargerSection(s) && (
       <ConfigRow
+        order={sectionOrder(9)}
         itemKey="chargerId"
         label={t("Charger")}
         required
@@ -915,8 +1006,11 @@ export function Step3PackageConfiguration() {
           ))}
         </div>
       </ConfigRow>
+      )}
 
+      {CHARGING_PORT_ENABLED && showsChargerSection(s) && (
       <ConfigRow
+        order={sectionOrder(10)}
         itemKey="chargingPortId"
         label={t("Charging Port")}
         required
@@ -941,9 +1035,11 @@ export function Step3PackageConfiguration() {
           ))}
         </div>
       </ConfigRow>
+      )}
 
       {isHub && (
         <ConfigRow
+          order={3}
           itemKey="controllerId"
           label={t("Controller")}
           required
@@ -951,7 +1047,7 @@ export function Step3PackageConfiguration() {
           skipped={false}
           onToggleSkip={() => {}}
           thirdPartyKey="controllerId"
-          hasOptions={compatibleControllers.length > 0}
+          hasOptions={compatibleControllers.length > 0 || !s.motorId}
           optionsLoading={controllersLoading}
           expanded={expanded.controllerId}
           onToggleExpanded={() => toggleExpanded("controllerId")}
@@ -966,12 +1062,15 @@ export function Step3PackageConfiguration() {
             )
           }
         >
+          {!s.motorId ? (
+            <p className="text-sm text-muted-foreground">{t("Select a motor first to see its compatible controllers.")}</p>
+          ) : (
           <div className="product-option-grid">
             {compatibleControllers.map((c: ControllerRow) => (
               <OptionCard
                 key={c.id}
                 title={c.model}
-                images={productImages(c.image_url, c.image_path)}
+                images={productImages(c.image_url, c.image_path, c.image_urls)}
                 datasheetUrl={c.datasheet_url}
                 specs={[
                   { label: "Rated Power", value: c.rated_power_w ? `${c.rated_power_w}W` : null },
@@ -983,11 +1082,15 @@ export function Step3PackageConfiguration() {
               />
             ))}
           </div>
+          )}
         </ConfigRow>
       )}
 
-      {isHub && (
+      {isHub && selectedMotor?.integrated_torque_sensor && <IntegratedTorqueSensorNotice order={5} />}
+
+      {isHub && !selectedMotor?.integrated_torque_sensor && (
         <PedalSensorRowSection
+          order={5}
           itemKey="torqueSensorId"
           label={t("Torque Sensor")}
           sensors={torqueSensors}
@@ -1001,6 +1104,7 @@ export function Step3PackageConfiguration() {
 
       {isHub && (
         <PedalSensorRowSection
+          order={6}
           itemKey="cadenceSensorId"
           label={t("Cadence Sensor")}
           sensors={cadenceSensors}
@@ -1012,7 +1116,7 @@ export function Step3PackageConfiguration() {
         />
       )}
 
-      <section id="config-bikeComponents-panel" className="mb-6 border border-transparent">
+      <section id="config-bikeComponents-panel" style={isHub ? { order: 11 } : undefined} className="mb-8 rounded-lg border border-border bg-card p-4 sm:p-5">
         <div className="mb-4 flex items-center gap-2">
           <SectionLabel>{t("Bike Components")}</SectionLabel>
           <span className="text-xs font-semibold text-muted-foreground">{t("Optional")}</span>
@@ -1040,9 +1144,10 @@ export function Step3PackageConfiguration() {
                       <OptionCard
                         key={c.id}
                         title={c.model}
-                        images={productImages(c.image_url)}
+                        images={productImages(c.image_url, c.image_urls)}
                         specs={[
                           { label: "Teeth", value: c.teeth != null ? `${c.teeth}T` : null },
+                          { label: "Offset", value: c.offset_mm != null ? `${c.offset_mm} mm` : null },
                           { label: "Description", value: c.short_description },
                           { label: "Weight", value: c.weight_kg ? `${c.weight_kg}kg` : null },
                         ]}

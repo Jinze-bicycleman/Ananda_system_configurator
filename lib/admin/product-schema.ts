@@ -1,4 +1,4 @@
-export type FieldType = "text" | "textarea" | "number" | "integer" | "boolean" | "select" | "image" | "url"
+export type FieldType = "text" | "textarea" | "number" | "integer" | "boolean" | "select" | "image" | "images" | "url"
 
 export type ProductField = {
   name: string
@@ -33,6 +33,7 @@ export type ProductTable = {
 
 const common: ProductField[] = [
   { name: "image_url", label: "Picture", type: "image" },
+  { name: "image_urls", label: "Pictures", type: "images" },
   { name: "short_description", label: "Description", type: "textarea" },
   { name: "datasheet_url", label: "Datasheet link", type: "url" },
   { name: "sort_order", label: "Display order", type: "integer", hint: "Lower numbers appear first." },
@@ -41,6 +42,7 @@ const common: ProductField[] = [
 
 const simple: ProductField[] = [
   { name: "image_url", label: "Picture", type: "image" },
+  { name: "image_urls", label: "Pictures", type: "images" },
   { name: "short_description", label: "Description", type: "textarea" },
   { name: "sort_order", label: "Display order", type: "integer", hint: "Lower numbers appear first." },
   { name: "is_active", label: "Visible in configurator", type: "boolean" },
@@ -122,8 +124,27 @@ export const PRODUCT_TABLES: ProductTable[] = [
           { value: "hub", label: "Hub" },
         ],
       },
+      {
+        name: "drive_position",
+        label: "Drive position",
+        type: "select",
+        required: true,
+        showWhen: { field: "motor_type", in: ["hub"] },
+        options: [
+          { value: "front", label: "Front Drive" },
+          { value: "rear", label: "Rear Drive" },
+        ],
+        hint: "Which wheel this hub motor drives. The configurator filters hub motors by this value.",
+      },
+      {
+        name: "integrated_torque_sensor",
+        label: "Integrated torque sensor",
+        type: "boolean",
+        showWhen: { field: "motor_type", in: ["hub"] },
+        hint: "Tick if the motor already includes a torque sensor. The external torque sensor step is then skipped.",
+      },
       { name: "voltage_v", label: "Voltage (V)", type: "integer", required: true },
-      { name: "torque_nm", label: "Torque (Nm)", type: "number" },
+      { name: "torque_nm", label: "Torque (Nm)", type: "number", hint: "For hub motors, enter the output torque at the hub, not the internal rotor torque." },
       { name: "rated_power_w", label: "Rated power (W)", type: "integer" },
       { name: "peak_power_w", label: "Peak power (W)", type: "integer" },
       { name: "weight_kg", label: "Weight (kg)", type: "number" },
@@ -181,7 +202,7 @@ export const PRODUCT_TABLES: ProductTable[] = [
     fields: [
       { name: "model", label: "Model", type: "text", required: true },
       { name: "size", label: "Screen size", type: "text" },
-      { name: "display_material", label: "Display material", type: "text" },
+      { name: "display_material", label: "Display technology", type: "text" },
       { name: "connection_type", label: "Connection type", type: "text" },
       { name: "voltage_v", label: "Voltage (V)", type: "integer" },
       { name: "communication_protocol", label: "Communication protocol", type: "text" },
@@ -364,8 +385,10 @@ export const PRODUCT_TABLES: ProductTable[] = [
         ],
       },
       { name: "teeth", label: "Teeth", type: "integer", hint: "Chainrings only." },
+      { name: "offset_mm", label: "Offset (mm)", type: "number", hint: "Spiders only." },
       { name: "weight_kg", label: "Weight (kg)", type: "number" },
       { name: "image_url", label: "Picture", type: "image" },
+      { name: "image_urls", label: "Pictures", type: "images" },
       { name: "short_description", label: "Description", type: "textarea" },
       ...listing,
     ],
@@ -376,4 +399,4 @@ export function getProductTable(table: string) {
   return PRODUCT_TABLES.find((t) => t.table === table)
 }
 
-export type ProductRecord = Record<string, string | number | boolean | null> & { id: string }
+export type ProductRecord = Record<string, string | number | boolean | string[] | null> & { id: string }

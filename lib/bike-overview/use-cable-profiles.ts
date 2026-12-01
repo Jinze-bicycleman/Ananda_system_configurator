@@ -14,6 +14,8 @@ export interface CableProfile {
   requires: ProductRole | null
   defaultLengthMm: number
   lengthsMm: number[]
+  minLengthMm: number | null
+  maxLengthMm: number | null
   sortOrder: number
   connectorModel: string
   connectorPurpose: string
@@ -30,6 +32,8 @@ interface RouteRow {
   color_name: string
   requires_component: ProductRole | null
   default_length_mm: number
+  min_length_mm: number | null
+  max_length_mm: number | null
   sort_order: number
   cable_colors: { hex_code: string } | null
   cable_connector_types: {
@@ -47,7 +51,7 @@ async function fetchCableProfiles(): Promise<CableProfile[]> {
   const { data, error } = await supabase
     .from("cable_routes")
     .select(
-      "cable_key, title, from_label, to_label, color_name, requires_component, default_length_mm, sort_order, cable_colors(hex_code), cable_connector_types(model, purpose, pin_count, ipx_rating, image_url), cable_route_length_options(length_mm, sort_order, is_active)",
+      "cable_key, title, from_label, to_label, color_name, requires_component, default_length_mm, min_length_mm, max_length_mm, sort_order, cable_colors(hex_code), cable_connector_types(model, purpose, pin_count, ipx_rating, image_url), cable_route_length_options(length_mm, sort_order, is_active)",
     )
     .eq("is_active", true)
     .order("sort_order")
@@ -68,6 +72,8 @@ async function fetchCableProfiles(): Promise<CableProfile[]> {
         .filter((l) => l.is_active)
         .sort((a, b) => a.sort_order - b.sort_order || a.length_mm - b.length_mm)
         .map((l) => l.length_mm),
+      minLengthMm: r.min_length_mm,
+      maxLengthMm: r.max_length_mm,
       sortOrder: r.sort_order,
       connectorModel: r.cable_connector_types!.model,
       connectorPurpose: r.cable_connector_types!.purpose,

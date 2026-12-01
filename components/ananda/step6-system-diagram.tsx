@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { AlertTriangle, CheckCircle2, Network, Plug } from "lucide-react"
-import { useAnandaStore } from "@/lib/ananda-store"
+import { useAnandaStore, showsChargerSection, CHARGING_PORT_ENABLED } from "@/lib/ananda-store"
 import { cablePresets, aAccessories } from "@/lib/ananda-data"
 import { useMotors, useDisplays, useBatteries, CHARGERS, CHARGING_PORTS, connectionCableLengthOptionsFor } from "@/lib/ananda-packages"
 import { StepHeader, SectionLabel } from "./ui-primitives"
@@ -263,6 +263,7 @@ type DiagramLabels = {
   display: string
   speedSensor: string
   battery: string
+  showCharging: boolean
   charger: string
   chargingPort: string
   accessories: string
@@ -294,15 +295,18 @@ function SystemDiagramSVG({ driveType, labels }: { driveType: "mid" | "hub"; lab
 
       {/* ─── BATTERY (left) ─── */}
       <Block x={28} y={42} w={142} h={86} label="Battery" sublabel={labels.battery} active large />
-      {/* Charger below battery */}
-      <Block x={30} y={140} w={100} h={40} label="Charger" sublabel={labels.charger} active={false} />
-      {/* Charging port */}
-      <Block x={30} y={205} w={100} h={40} label="Charge Port" sublabel={labels.chargingPort} active={false} />
-
-      {/* Charger → Charging port arrow */}
-      <Arrow x1={80} y1={180} x2={80} y2={205} color="#d1d5db" />
-      {/* Battery ← Charger arrow */}
-      <Arrow x1={80} y1={140} x2={80} y2={110} color="#d1d5db" label="Charge" />
+      {labels.showCharging && (
+        <>
+          <Block x={30} y={140} w={100} h={40} label="Charger" sublabel={labels.charger} active={false} />
+          {CHARGING_PORT_ENABLED && (
+            <>
+              <Block x={30} y={205} w={100} h={40} label="Charge Port" sublabel={labels.chargingPort} active={false} />
+              <Arrow x1={80} y1={180} x2={80} y2={205} color="#d1d5db" />
+            </>
+          )}
+          <Arrow x1={80} y1={140} x2={80} y2={110} color="#d1d5db" label="Charge" />
+        </>
+      )}
 
       {isMid ? (
         <>
@@ -462,7 +466,8 @@ export function Step6SystemDiagram() {
     display: display?.model ?? (s.skippedItems.includes("displayId") ? "Not Needed" : "—"),
     speedSensor: s.skippedItems.includes("speedSensorId") ? "Not Needed" : s.speedSensorId ?? "—",
     battery: battery?.model ?? (s.skippedItems.includes("batteryId") ? "Not Needed" : "System Power"),
-    charger: charger?.model ?? "—",
+    showCharging: showsChargerSection(s),
+  charger: charger?.model ?? "—",
     chargingPort: chargingPort?.model ?? "—",
     accessories: selectedAccessories.length > 0 ? selectedAccessories.map((a) => a.name).join(" · ") : "None Selected",
     controller: s.controllerId ?? "—",
@@ -477,7 +482,7 @@ export function Step6SystemDiagram() {
         <StepHeader
           step={6}
           title={t("System Overview")}
-          subtitle={t("Review the harness map and select a cable length on the map to edit it.")}
+          subtitle={t("Review the system diagram and select a cable length on the diagram to edit it.")}
         />
 
         <ConnectorSourcingPrompt />

@@ -15,6 +15,7 @@ import {
   RIDER_WEIGHT_MIN_KG,
   computeClimbingAbility,
   gradePercentToAngleDegrees,
+  type HubDrivePosition,
   type MotorType,
   type PedalEffortKey,
 } from "@/lib/ananda-climbing"
@@ -28,7 +29,9 @@ export function ClimbingAbilityPanel({
   frontChainringTeeth,
   largestRearTeeth,
   wheelRadiusMetres,
-  drivetrainEfficiency,
+  isGearHub,
+  hubGearDownRatio,
+  drivePosition = null,
   riderWeightKg,
   onRiderWeightChange,
   assistanceModeKey,
@@ -36,13 +39,15 @@ export function ClimbingAbilityPanel({
   pedalEffortKey,
   onPedalEffortChange,
 }: {
+  drivePosition?: HubDrivePosition | null
   motorId: string | null
   motorType: MotorType | null
   motorMaxTorqueNm: number | null
   frontChainringTeeth: number | null
   largestRearTeeth: number | null
   wheelRadiusMetres: number | null
-  drivetrainEfficiency: number | null
+  isGearHub: boolean
+  hubGearDownRatio: number | null
   riderWeightKg: number
   onRiderWeightChange: (kg: number) => void
   assistanceModeKey: string
@@ -69,14 +74,18 @@ export function ClimbingAbilityPanel({
       riderWeightKg,
       bikeWeightKg: DEFAULT_BIKE_WEIGHT_KG,
       wheelRadiusMetres,
-      drivetrainEfficiency,
+      isGearHub,
+      hubGearDownRatio,
+      drivePosition,
     })
-  }, [motorType, activeMode, motorMaxTorqueNm, pedalPreset, frontChainringTeeth, largestRearTeeth, riderWeightKg, wheelRadiusMetres, drivetrainEfficiency])
+  }, [motorType, activeMode, motorMaxTorqueNm, pedalPreset, frontChainringTeeth, largestRearTeeth, riderWeightKg, wheelRadiusMetres, isGearHub, hubGearDownRatio, drivePosition])
 
   const systemWeightKg = riderWeightKg + DEFAULT_BIKE_WEIGHT_KG
 
   const gearContextLabel =
-    largestRearTeeth != null && frontChainringTeeth != null
+    drivePosition === "front"
+      ? t("Front-drive hub motor · wheel torque is 1:1")
+      : largestRearTeeth != null && frontChainringTeeth != null
       ? t("Lowest climbing gear · {rear}T / {front}T", { rear: largestRearTeeth, front: frontChainringTeeth })
       : t("Theoretical peak, low-speed climbing estimate")
 
@@ -198,6 +207,39 @@ export function ClimbingAbilityPanel({
       ) : (
         <div className="flex flex-col gap-5">
           {/* Calculation summary: 4 equal columns on desktop, 2x2 on mobile. */}
+          {result.drivePosition === "front" ? (
+            <div className="grid grid-cols-2 gap-4 border-y border-border py-4 sm:grid-cols-3">
+              <CalcSummaryStat label={t("Rider crank torque")} value={pedalPreset.torqueNm} unit="Nm" />
+              <CalcSummaryStat
+                label={t("Front wheel motor torque")}
+                value={Math.round(result.motorWheelTorqueNm * 10) / 10}
+                unit="Nm"
+                highlight
+              />
+              <CalcSummaryStat label={t("System weight")} value={systemWeightKg} unit="kg" />
+            </div>
+          ) : result.drivePosition === "rear" ? (
+            <div className="grid grid-cols-2 gap-4 border-y border-border py-4 sm:grid-cols-5">
+              <CalcSummaryStat label={t("Rider crank torque")} value={pedalPreset.torqueNm} unit="Nm" />
+              <CalcSummaryStat
+                label={t("Hub motor torque (rear wheel, 1:1)")}
+                value={Math.round(result.motorWheelTorqueNm * 10) / 10}
+                unit="Nm"
+              />
+              <CalcSummaryStat
+                label={t("Rider torque at rear wheel")}
+                value={Math.round(result.riderWheelTorqueNm * 10) / 10}
+                unit="Nm"
+              />
+              <CalcSummaryStat
+                label={t("Total rear wheel torque")}
+                value={Math.round(result.totalWheelTorqueNm * 10) / 10}
+                unit="Nm"
+                highlight
+              />
+              <CalcSummaryStat label={t("System weight")} value={systemWeightKg} unit="kg" />
+            </div>
+          ) : (
           <div className="grid grid-cols-2 gap-4 border-y border-border py-4 sm:grid-cols-4">
             <CalcSummaryStat label={t("Rider contribution")} value={pedalPreset.torqueNm} unit="Nm" />
             <CalcSummaryStat
@@ -213,6 +255,18 @@ export function ClimbingAbilityPanel({
             />
             <CalcSummaryStat label={t("System weight")} value={systemWeightKg} unit="kg" />
           </div>
+          )}
+
+          {result.drivePosition === "front" && (
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {t("Front-drive hub motor: torque is applied 1:1 to the front wheel. Rider torque goes to the rear wheel and is not added, and the bicycle drivetrain ratio is not applied.")}
+            </p>
+          )}
+          {result.drivePosition === "rear" && (
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {t("Rear-drive hub motor: motor torque is applied 1:1 to the rear wheel. Only the rider's contribution is multiplied by the drivetrain ratio and efficiency.")}
+            </p>
+          )}
 
           {result.assistance.isCappedByMotorMax && (
             <div className="flex items-start gap-2.5 bg-warning/10 border border-warning/30 px-4 py-3">

@@ -14,7 +14,7 @@ describe("7000-series harness selection and cable boundary", () => {
     const lengths = [1.1, 0.45, 1.2, 0.9, 0.65]
     sections.forEach((section, i) => useAnandaStore.getState().setCableLength(section.connection, lengths[i], "custom"))
     const id = "five-sections"
-    useProjectsStore.setState({ activeProjectId: id, projects: [{ id, name: "Five cables", createdAt: 0, updatedAt: 0, config: config() }] })
+    useProjectsStore.setState({ activeProjectId: id, projects: [{ id, name: "Five cables", referenceNumber: "TEST-0001", createdAt: 0, updatedAt: 0, config: config() }] })
     useProjectsStore.getState().saveActive()
     useAnandaStore.setState({ cableLengths: {} })
     useProjectsStore.getState().openProject(id)
@@ -72,7 +72,7 @@ describe("7000-series harness selection and cable boundary", () => {
   it("preserves either saved HMI spelling and round-trips edits through project save/reload", () => {
     useAnandaStore.setState({ ...config(), cableLengths: { "Display → Motor Unit": 1.235 } })
     const id = "harness-test-project"
-    useProjectsStore.setState({ activeProjectId: id, projects: [{ id, name: "Harness test", createdAt: 0, updatedAt: 0, config: useAnandaStore.getState() }] })
+    useProjectsStore.setState({ activeProjectId: id, projects: [{ id, name: "Harness test", referenceNumber: "TEST-0002", createdAt: 0, updatedAt: 0, config: useAnandaStore.getState() }] })
     expect(cableValue(useAnandaStore.getState().cableLengths, HMI_CONNECTION)).toBe(1.235)
     expect(resolveSeries7000Harness(useAnandaStore.getState(), products)[0].lengthMm).toBe(1235)
     useAnandaStore.getState().setCableLength("Display → Motor Unit", 1.37, "custom")

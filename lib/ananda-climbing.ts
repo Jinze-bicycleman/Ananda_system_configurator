@@ -121,37 +121,77 @@ export interface WheelTorqueInput {
   motorType: MotorType
   riderPedalTorqueNm: number
   motorTorqueDeliveredNm: number
+  /**
+   * Overall mechanical multiplier from crank to wheel (see `overallGearMultiplier`):
+   * derailleur = rear / front; gear hub = rear / front / hubGearDownRatio.
+   */
   gearMultiplier: number
-  /** Mid-drive: efficiency of the full motor+chain path. Defaults to 0.93. */
-  drivetrainEfficiency?: number | null
   /** Hub motor: efficiency of the rider's own chain path only. Defaults to 0.93. */
   humanDrivetrainEfficiency?: number | null
 }
 
 /**
- * Mid-drive: totalWheelTorqueNm = (riderTorque + motorTorque) * gearMultiplier * drivetrainEfficiency
- * Hub:       totalWheelTorqueNm = motorTorque + riderTorque * gearMultiplier * humanDrivetrainEfficiency
+ * Overall crank-to-wheel torque multiplier for a mid-drive bike.
+ *
+ * Derailleur: largestRearTeeth / frontChainringTeeth
+ * Gear hub:   (rearSprocketTeeth / frontChainringTeeth) / hubGearDownRatio
+ */
+export function overallGearMultiplier(
+  frontChainringTeeth: number,
+  largestRearTeeth: number,
+  hubGearDownRatio?: number | null,
+): number {
+  const base = largestRearTeeth / frontChainringTeeth
+  return hubGearDownRatio != null && hubGearDownRatio > 0 ? base / hubGearDownRatio : base
+}
+
+/**
+ * Mid-drive: maxWheelTorqueNm = (motorTorque + riderTorque) * gearMultiplier
+ * Hub motor: maxWheelTorqueNm = motorTorque + riderTorque * gearMultiplier * humanDrivetrainEfficiency
  *
  * A hub motor's torque is already applied at the wheel, so it is never
  * multiplied by the bicycle gear ratio.
  */
 export function calculateWheelTorqueNm(input: WheelTorqueInput): number {
-  const {
-    motorType,
-    riderPedalTorqueNm,
-    motorTorqueDeliveredNm,
-    gearMultiplier,
-    drivetrainEfficiency,
-    humanDrivetrainEfficiency,
-  } = input
+  const { motorWheelTorqueNm, riderWheelTorqueNm } = splitWheelTorqueNm(input)
+  return motorWheelTorqueNm + riderWheelTorqueNm
+}
+
+export type HubDrivePosition = "front" | "rear"
+
+export interface WheelTorqueSplit {
+  /** Torque the motor puts on the driven wheel (never multiplied by the bicycle gearing for hub motors). */
+  motorWheelTorqueNm: number
+  /** Rider-generated torque at the driven wheel. Zero for a front-drive hub motor. */
+  riderWheelTorqueNm: number
+}
+
+/**
+ * Splits wheel torque into the motor and rider contributions.
+ *
+ * Mid-drive:       (motor + rider) * gearMultiplier, shared across both parts.
+ * Rear hub motor:  motor (1:1) + rider * gearMultiplier * humanDrivetrainEfficiency.
+ * Front hub motor: motor (1:1) only. The rider drives the rear wheel, so rider
+ *                  torque is not added to the front wheel.
+ */
+export function splitWheelTorqueNm(input: WheelTorqueInput & { drivePosition?: HubDrivePosition | null }): WheelTorqueSplit {
+  const { motorType, riderPedalTorqueNm, motorTorqueDeliveredNm, gearMultiplier, humanDrivetrainEfficiency, drivePosition } = input
 
   if (motorType === "hub") {
+    if (drivePosition === "front") {
+      return { motorWheelTorqueNm: motorTorqueDeliveredNm, riderWheelTorqueNm: 0 }
+    }
     const efficiency = humanDrivetrainEfficiency ?? HUMAN_DRIVETRAIN_EFFICIENCY
-    return motorTorqueDeliveredNm + riderPedalTorqueNm * gearMultiplier * efficiency
+    return {
+      motorWheelTorqueNm: motorTorqueDeliveredNm,
+      riderWheelTorqueNm: riderPedalTorqueNm * gearMultiplier * efficiency,
+    }
   }
 
-  const efficiency = drivetrainEfficiency ?? DEFAULT_DRIVETRAIN_EFFICIENCY
-  return (riderPedalTorqueNm + motorTorqueDeliveredNm) * gearMultiplier * efficiency
+  return {
+    motorWheelTorqueNm: motorTorqueDeliveredNm * gearMultiplier,
+    riderWheelTorqueNm: riderPedalTorqueNm * gearMultiplier,
+  }
 }
 
 // --- Climbing grade -----------------------------------------------------------
@@ -226,6 +266,12 @@ export interface ClimbingAbilityInput {
   riderWeightKg: number
   bikeWeightKg: number
   wheelRadiusMetres: number | null
+  /** Gear-hub systems divide the gear multiplier by the hub's lowest-gear ratio. */
+  isGearHub?: boolean
+  hubGearDownRatio?: number | null
+  /** Hub motors only: which wheel the motor drives. Selects the torque model. */
+  drivePosition?: HubDrivePosition | null
+  /** @deprecated No longer used: the mid-drive formula has no efficiency term. */
   drivetrainEfficiency?: number | null
 }
 
@@ -239,6 +285,12 @@ export interface ClimbingAbilityComputed {
   assistance: AssistanceResult
   gearMultiplier: number
   totalWheelTorqueNm: number
+  /** Motor-generated share of `totalWheelTorqueNm` at the driven wheel. */
+  motorWheelTorqueNm: number
+  /** Rider-generated share of `totalWheelTorqueNm` at the driven wheel (0 for a front hub motor). */
+  riderWheelTorqueNm: number
+  /** Set only for hub motors. */
+  drivePosition: HubDrivePosition | null
   systemWeightKg: number
   forceRatio: number
   gradePercent: number | null
@@ -249,20 +301,35 @@ export type ClimbingAbilityResult = ClimbingAbilityMissing | ClimbingAbilityComp
 
 export function computeClimbingAbility(input: ClimbingAbilityInput): ClimbingAbilityResult {
   const missingFields: string[] = []
-  if (input.frontChainringTeeth == null) missingFields.push("front chainring teeth")
-  if (input.largestRearTeeth == null) missingFields.push("largest rear sprocket teeth")
+  // A front-drive hub motor torque is 1:1 at the front wheel and the bicycle drivetrain is not part of it.
+  const drivetrainIgnored = input.motorType === "hub" && input.drivePosition === "front"
+  if (!drivetrainIgnored) {
+    if (input.frontChainringTeeth == null) missingFields.push("front chainring teeth")
+    if (input.largestRearTeeth == null) missingFields.push("largest rear sprocket teeth")
+    if (input.isGearHub && !(input.hubGearDownRatio != null && input.hubGearDownRatio > 0)) {
+      missingFields.push("hub gear down ratio")
+    }
+  }
   if (input.wheelRadiusMetres == null) missingFields.push("wheel circumference")
   if (missingFields.length > 0) return { status: "missing-data", missingFields }
 
-  const gearMultiplier = gearRatio(input.largestRearTeeth as number, input.frontChainringTeeth as number)
+  const gearMultiplier = drivetrainIgnored
+    ? 1
+    : overallGearMultiplier(
+        input.frontChainringTeeth as number,
+        input.largestRearTeeth as number,
+        input.isGearHub ? input.hubGearDownRatio : null,
+      )
   const assistance = calculateAssistance(input.riderPedalTorqueNm, input.assistanceMultiplier, input.motorMaxTorqueNm)
-  const totalWheelTorqueNm = calculateWheelTorqueNm({
+  const drivePosition = input.motorType === "hub" ? (input.drivePosition ?? null) : null
+  const { motorWheelTorqueNm, riderWheelTorqueNm } = splitWheelTorqueNm({
     motorType: input.motorType,
     riderPedalTorqueNm: input.riderPedalTorqueNm,
     motorTorqueDeliveredNm: assistance.motorTorqueDeliveredNm,
     gearMultiplier,
-    drivetrainEfficiency: input.drivetrainEfficiency,
+    drivePosition,
   })
+  const totalWheelTorqueNm = motorWheelTorqueNm + riderWheelTorqueNm
   const systemWeightKg = input.riderWeightKg + input.bikeWeightKg
   const grade = calculateClimbingGrade(totalWheelTorqueNm, input.wheelRadiusMetres as number, systemWeightKg)
 
@@ -272,6 +339,9 @@ export function computeClimbingAbility(input: ClimbingAbilityInput): ClimbingAbi
       assistance,
       gearMultiplier,
       totalWheelTorqueNm,
+      motorWheelTorqueNm,
+      riderWheelTorqueNm,
+      drivePosition,
       systemWeightKg,
       forceRatio: grade.forceRatio,
       gradePercent: null,
@@ -284,6 +354,9 @@ export function computeClimbingAbility(input: ClimbingAbilityInput): ClimbingAbi
     assistance,
     gearMultiplier,
     totalWheelTorqueNm,
+    motorWheelTorqueNm,
+    riderWheelTorqueNm,
+    drivePosition,
     systemWeightKg,
     forceRatio: grade.forceRatio,
     gradePercent: Math.round(grade.gradePercent * 10) / 10,

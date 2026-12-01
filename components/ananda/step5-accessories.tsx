@@ -1,13 +1,16 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import { useAnandaStore, type BluetoothAppChoice } from "@/lib/ananda-store"
+import {
+  useAnandaStore, accessoryDetailState, LIGHT_ACCESSORY_IDS, THROTTLE_ACCESSORY_IDS,
+  type BluetoothAppChoice, type AccessoryDetailKey, type InstallStatus,
+} from "@/lib/ananda-store"
 import { aAccessories } from "@/lib/ananda-data"
 import { StepHeader, SectionLabel, ChooseOverlay } from "./ui-primitives"
 import { AnandaRideAppPanel } from "./ananda-ride-app-panel"
 import { cn } from "@/lib/utils"
 import { useT } from "@/lib/i18n/provider"
-import { Wifi, Lightbulb, Gauge, MoreHorizontal, CheckCircle2, Plus, X, HelpCircle } from "lucide-react"
+import { Wifi, Lightbulb, Gauge, MoreHorizontal, CheckCircle2, Plus, X, HelpCircle, CircleStop } from "lucide-react"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -57,7 +60,7 @@ function ConnectivitySection() {
       info: (
         <div className="space-y-1.5">
           <p className="font-semibold text-foreground">{t("Key Features")}</p>
-          <p>{t("Live tracking & ride history, motor diagnostics, boost adjustment, and theft-security features.")}</p>
+          <p>{t("Live tracking & ride history, motor diagnostics, assist adjustment, and theft-security features.")}</p>
         </div>
       ),
     },
@@ -159,6 +162,170 @@ function LightSpecFields({ accessoryId }: { accessoryId: string }) {
         </label>
       ))}
     </div>
+  )
+}
+
+// ─── Brand / model details with "Skip / Complete Later" ─────────────────────
+function BrandModelFields({
+  detailKey, brand, model, onBrand, onModel,
+}: {
+  detailKey: AccessoryDetailKey
+  brand: string
+  model: string
+  onBrand: (value: string) => void
+  onModel: (value: string) => void
+}) {
+  const s = useAnandaStore()
+  const t = useT()
+  const state = accessoryDetailState(s, detailKey)
+  const pending = state === "pending"
+
+  const setPending = (next: boolean) =>
+    s.setField(
+      "pendingAccessoryDetails",
+      next
+        ? [...s.pendingAccessoryDetails.filter((k) => k !== detailKey), detailKey]
+        : s.pendingAccessoryDetails.filter((k) => k !== detailKey),
+    )
+
+  const edit = (apply: () => void) => {
+    apply()
+    if (pending) setPending(false)
+  }
+
+  return (
+    <div className="mt-3 space-y-2 border border-border bg-card p-3" onClick={(e) => e.stopPropagation()}>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="text-xs font-semibold text-muted-foreground">
+          {t("Brand")}
+          <input
+            value={brand}
+            onChange={(e) => edit(() => onBrand(e.target.value))}
+            className="mt-1 w-full border border-border px-2 py-1.5 text-sm font-normal text-foreground focus:border-primary focus:outline-none"
+          />
+        </label>
+        <label className="text-xs font-semibold text-muted-foreground">
+          {t("Model")}
+          <input
+            value={model}
+            onChange={(e) => edit(() => onModel(e.target.value))}
+            className="mt-1 w-full border border-border px-2 py-1.5 text-sm font-normal text-foreground focus:border-primary focus:outline-none"
+          />
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className={cn("text-xs", pending ? "font-semibold text-warning" : state === "complete" ? "font-semibold text-primary" : "text-muted-foreground")}>
+          {pending ? t("Pending: details to be completed later") : state === "complete" ? t("Details complete") : t("Brand and model are required")}
+        </p>
+        <button
+          type="button"
+          onClick={() => setPending(!pending)}
+          className={cn(
+            "border px-2.5 py-1 text-xs font-semibold transition-colors",
+            pending ? "border-warning bg-warning/10 text-warning-foreground" : "border-border text-muted-foreground hover:border-primary/40",
+          )}
+        >
+          {pending ? t("Undo Complete Later") : t("Skip / Complete Later")}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function EquippedStatusChoice({
+  value, onChange,
+}: {
+  value: InstallStatus | null
+  onChange: (value: InstallStatus) => void
+}) {
+  const t = useT()
+  return (
+    <div className="flex flex-wrap gap-2">
+      {([
+        { id: "equipped" as const, label: t("Equipped") },
+        { id: "not_equipped" as const, label: t("Not Equipped") },
+      ]).map((opt) => (
+        <button
+          key={opt.id}
+          type="button"
+          aria-pressed={value === opt.id}
+          onClick={() => onChange(opt.id)}
+          className={cn(
+            "border px-3 py-1.5 text-xs font-semibold transition-colors",
+            value === opt.id ? "border-primary bg-primary text-white" : "border-border text-muted-foreground hover:border-primary/40",
+          )}
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function LightingStatusSection() {
+  const s = useAnandaStore()
+  const t = useT()
+
+  const choose = (status: InstallStatus) => {
+    s.setField("lightingStatus", status)
+    if (status === "not_equipped") {
+      s.setField("accessoryIds", s.accessoryIds.filter((id) => !LIGHT_ACCESSORY_IDS.includes(id)))
+      s.setField("pendingAccessoryDetails", s.pendingAccessoryDetails.filter((k) => k !== "lighting"))
+    }
+  }
+
+  return (
+    <section id="accessory-lighting">
+      <SectionLabel>
+        <span className="flex items-center gap-2">
+          <Lightbulb className="w-3.5 h-3.5" />
+          {t("Lighting")}
+        </span>
+      </SectionLabel>
+      <EquippedStatusChoice value={s.lightingStatus} onChange={choose} />
+      {s.lightingStatus === "equipped" && (
+        <BrandModelFields
+          detailKey="lighting"
+          brand={s.lightingBrand}
+          model={s.lightingModel}
+          onBrand={(v) => s.setField("lightingBrand", v)}
+          onModel={(v) => s.setField("lightingModel", v)}
+        />
+      )}
+    </section>
+  )
+}
+
+function ElectricBrakesSection() {
+  const s = useAnandaStore()
+  const t = useT()
+
+  const choose = (status: InstallStatus) => {
+    s.setField("electricBrakesStatus", status)
+    if (status === "not_equipped") {
+      s.setField("pendingAccessoryDetails", s.pendingAccessoryDetails.filter((k) => k !== "electricBrakes"))
+    }
+  }
+
+  return (
+    <section id="accessory-electric-brakes">
+      <SectionLabel>
+        <span className="flex items-center gap-2">
+          <CircleStop className="w-3.5 h-3.5" />
+          {t("Electric Brakes")}
+        </span>
+      </SectionLabel>
+      <EquippedStatusChoice value={s.electricBrakesStatus} onChange={choose} />
+      {s.electricBrakesStatus === "equipped" && (
+        <BrandModelFields
+          detailKey="electricBrakes"
+          brand={s.electricBrakesBrand}
+          model={s.electricBrakesModel}
+          onBrand={(v) => s.setField("electricBrakesBrand", v)}
+          onModel={(v) => s.setField("electricBrakesModel", v)}
+        />
+      )}
+    </section>
   )
 }
 
@@ -289,11 +456,13 @@ export function Step5Accessories() {
       <div className="space-y-8">
         <ConnectivitySection />
 
-        {CATEGORIES.map((cat) => {
+        <LightingStatusSection />
+
+        {CATEGORIES.filter((cat) => cat.id !== "lights" || s.lightingStatus === "equipped").map((cat) => {
           const items = aAccessories.filter((a) => a.category === cat.id)
           const Icon = cat.icon
           return (
-            <section key={cat.id}>
+            <section key={cat.id} id={cat.id === "throttle" ? "accessory-throttle" : undefined}>
               <SectionLabel>
                 <span className="flex items-center gap-2">
                   <Icon className="w-3.5 h-3.5" />
@@ -310,7 +479,7 @@ export function Step5Accessories() {
                         onClick={() => s.toggleAccessory(acc.id)}
                         className={cn(
  "product-card group/choose relative overflow-hidden text-left border transition-all p-0 w-full",
-                          selected ? "border-primary shadow-md shadow-primary/10" : "border-border hover:border-primary/40",
+                          selected ? "border-primary bg-primary/10 shadow-md shadow-primary/10" : "border-border hover:border-primary/40",
                         )}
                       >
                         {!selected && <ChooseOverlay />}
@@ -327,7 +496,7 @@ export function Step5Accessories() {
                         <div
                           className={cn(
  "relative flex items-center justify-center h-16 overflow-hidden",
-                            selected ? "bg-primary/5" : "bg-surface",
+                            selected ? "bg-primary/15" : "bg-surface",
                           )}
                         >
                           <svg className="absolute inset-0 w-full h-full" viewBox="0 0 160 64" preserveAspectRatio="none">
@@ -364,9 +533,20 @@ export function Step5Accessories() {
                   )
                 })}
               </div>
+              {cat.id === "throttle" && s.accessoryIds.some((id) => THROTTLE_ACCESSORY_IDS.includes(id)) && (
+                <BrandModelFields
+                  detailKey="throttle"
+                  brand={s.throttleBrand}
+                  model={s.throttleModel}
+                  onBrand={(v) => s.setField("throttleBrand", v)}
+                  onModel={(v) => s.setField("throttleModel", v)}
+                />
+              )}
             </section>
           )
         })}
+
+        <ElectricBrakesSection />
 
         <OtherAccessoriesSection />
       </div>

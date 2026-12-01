@@ -7,6 +7,8 @@ import { defaultState, useAnandaStore, type AnandaConfig } from "@/lib/ananda-st
 export interface AnandaProject {
   id: string
   name: string
+  /** Stable unique reference shown on the final report; assigned once and never regenerated. */
+  referenceNumber: string
   createdAt: number
   updatedAt: number
   config: AnandaConfig
@@ -45,6 +47,49 @@ function newId() {
     : `project-${Date.now()}-${Math.round(Math.random() * 1e6)}`
 }
 
+// No 0/O/1/I so a reference can be read out or typed without ambiguity.
+const REFERENCE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+
+function randomReferenceSegment(length: number) {
+  const bytes = new Uint8Array(length)
+  if (typeof crypto !== "undefined" && "getRandomValues" in crypto) crypto.getRandomValues(bytes)
+  else for (let i = 0; i < length; i += 1) bytes[i] = Math.floor(Math.random() * 256)
+  return Array.from(bytes, (b) => REFERENCE_ALPHABET[b % REFERENCE_ALPHABET.length]).join("")
+}
+
+/** Generates `ANA-XXXX-XXXX`, retrying until it does not collide with an existing reference. */
+export function generateReferenceNumber(taken: Iterable<string>) {
+  const used = new Set(taken)
+  let reference = ""
+  do {
+    reference = `ANA-${randomReferenceSegment(4)}-${randomReferenceSegment(4)}`
+  } while (used.has(reference))
+  return reference
+}
+
+const referencesOf = (projects: AnandaProject[]) => projects.map((p) => p.referenceNumber).filter(Boolean)
+
+/** Gives projects saved before reference numbers existed one, keeping every existing reference untouched. */
+function withReferenceNumbers(projects: AnandaProject[]): AnandaProject[] {
+  const taken = new Set<string>()
+  const seen = new Set<string>()
+  for (const p of projects) {
+    if (p.referenceNumber && !seen.has(p.referenceNumber)) seen.add(p.referenceNumber)
+  }
+  seen.forEach((r) => taken.add(r))
+  const claimed = new Set<string>()
+  return projects.map((p) => {
+    if (p.referenceNumber && !claimed.has(p.referenceNumber)) {
+      claimed.add(p.referenceNumber)
+      return p
+    }
+    const referenceNumber = generateReferenceNumber(taken)
+    taken.add(referenceNumber)
+    claimed.add(referenceNumber)
+    return { ...p, referenceNumber }
+  })
+}
+
 function nextProjectName(projects: AnandaProject[]) {
   const taken = new Set(projects.map((p) => p.name))
   let n = projects.length + 1
@@ -64,6 +109,7 @@ export const useProjectsStore = create<ProjectsState>()(
         const project: AnandaProject = {
           id: newId(),
           name: nextProjectName(get().projects),
+          referenceNumber: generateReferenceNumber(referencesOf(get().projects)),
           createdAt: now,
           updatedAt: now,
           config: { ...defaultState },
@@ -91,6 +137,7 @@ export const useProjectsStore = create<ProjectsState>()(
           ...source,
           id: newId(),
           name: `${source.name} (copy)`,
+          referenceNumber: generateReferenceNumber(referencesOf(get().projects)),
           createdAt: now,
           updatedAt: now,
           config: structuredClone(source.config),
@@ -124,6 +171,7 @@ export const useProjectsStore = create<ProjectsState>()(
         const project: AnandaProject = {
           id: newId(),
           name: nextProjectName(get().projects),
+          referenceNumber: generateReferenceNumber(referencesOf(get().projects)),
           createdAt: now,
           updatedAt: now,
           config: snapshotConfig(),
@@ -135,6 +183,10 @@ export const useProjectsStore = create<ProjectsState>()(
       name: "ananda-projects-v1",
       version: 1,
       partialize: (state) => ({ brandName: state.brandName, projects: state.projects, activeProjectId: state.activeProjectId }),
+      merge: (persisted, current) => {
+        const saved = (persisted ?? {}) as Partial<ProjectsState>
+        return { ...current, ...saved, projects: withReferenceNumbers(saved.projects ?? current.projects) }
+      },
     },
   ),
 )

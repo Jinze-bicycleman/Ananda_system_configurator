@@ -21,10 +21,10 @@ export function ProjectReportRunner({
   useEffect(() => {
     if (data.loading || started.current) return
     started.current = true
-    generateReportPdf(data, { projectName: project.name, brandName })
+    generateReportPdf(data, { projectName: project.name, brandName, referenceNumber: project.referenceNumber })
       .catch(() => {})
       .finally(onDone)
-  }, [data, project.name, brandName, onDone])
+  }, [data, project.name, project.referenceNumber, brandName, onDone])
 
   return null
 }

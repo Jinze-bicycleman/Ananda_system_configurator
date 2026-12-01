@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { CheckCircle2, Search, Zap } from "lucide-react"
+import { CheckCircle2, Info, Search, Zap } from "lucide-react"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { useAnandaStore, sellRegionName, OTHER_MARKET } from "@/lib/ananda-store"
 import { useTyreWidthOptions, useWheelSizeOptions, useTyreSizeMatch } from "@/lib/ananda-tyre-data"
 import { StepHeader, SectionLabel, ChooseOverlay } from "./ui-primitives"
@@ -42,7 +43,7 @@ const BIKE_CATEGORIES = [
 
 const DRIVE_UNITS = [
   { id: "mid" as const, label: "Mid Motor", disabled: false },
-  { id: "hub" as const, label: "Hub Motor", disabled: true },
+  { id: "hub" as const, label: "Hub Motor", disabled: false },
 ]
 
 const VOLTAGE_PLATFORMS = [36, 48] as const
@@ -75,7 +76,7 @@ function DriveUnitSection() {
                     d.disabled
                       ? "cursor-not-allowed border-border text-muted-foreground opacity-50"
                       : selected
-                        ? "border-primary bg-primary/5 font-semibold text-primary ring-1 ring-primary"
+                        ? "border-primary bg-primary/15 font-semibold text-primary shadow-sm ring-1 ring-primary"
                         : "border-border bg-card text-graphite hover:border-primary/40 hover:bg-secondary/60",
                   )}
                 >
@@ -88,7 +89,21 @@ function DriveUnitSection() {
           </div>
         </div>
         <div className="min-w-0">
-          <p className="mb-2 text-sm font-medium text-graphite">{t("Voltage platform")}</p>
+          <div className="mb-2 flex items-center gap-1.5">
+  <p className="text-sm font-medium text-graphite">{t("Voltage platform")}</p>
+  <TooltipProvider delayDuration={100}>
+  <Tooltip>
+  <TooltipTrigger asChild>
+  <button type="button" aria-label={t("About voltage platforms")} className="rounded-full text-muted-foreground transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+  <Info className="h-4 w-4" aria-hidden="true" />
+  </button>
+  </TooltipTrigger>
+  <TooltipContent className="max-w-xs text-sm leading-relaxed">
+  {t("A 48V system can deliver the same power at a lower current, potentially reducing electrical losses. It may also support higher peak power, depending on the motor, controller, and battery specifications.")}
+  </TooltipContent>
+  </Tooltip>
+  </TooltipProvider>
+  </div>
           <div className="flex flex-wrap gap-3">
             {VOLTAGE_PLATFORMS.map((v) => {
               const selected = s.voltagePlatform === v
@@ -101,7 +116,7 @@ function DriveUnitSection() {
                   className={cn(
                     "flex min-w-0 flex-1 basis-24 items-center justify-center gap-1.5 rounded-md border px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                     selected
-                      ? "border-primary bg-primary/5 font-semibold text-primary ring-1 ring-primary"
+                      ? "border-primary bg-primary/15 font-semibold text-primary shadow-sm ring-1 ring-primary"
                       : "border-border bg-card text-graphite hover:border-primary/40 hover:bg-secondary/60",
                   )}
                 >
@@ -160,7 +175,7 @@ export function Step2BikeCategory() {
                 onClick={() => s.setBikeCategory(category.id)}
                 className={cn(
                   "group group/choose relative overflow-hidden rounded-lg border text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-                  selected ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-border bg-card hover:border-primary/40",
+                  selected ? "border-primary bg-primary/15 shadow-sm ring-1 ring-primary" : "border-border bg-card hover:border-primary/40",
                 )}
               >
                 {!selected && <ChooseOverlay />}

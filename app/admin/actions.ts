@@ -57,8 +57,19 @@ export async function logoutAction() {
   redirect("/admin/login")
 }
 
-function coerce(field: ProductField, raw: unknown): { value: string | number | boolean | null } | { error: string } {
+function coerce(field: ProductField, raw: unknown): { value: string | number | boolean | string[] | null } | { error: string } {
   if (field.type === "boolean") return { value: raw === true || raw === "true" }
+
+  if (field.type === "images") {
+    let parsed: unknown = []
+    try {
+      parsed = typeof raw === "string" ? JSON.parse(raw || "[]") : raw
+    } catch {
+      return { error: `${field.label} could not be read.` }
+    }
+    const urls = Array.isArray(parsed) ? parsed.filter((u): u is string => typeof u === "string" && /^https?:\/\//i.test(u)) : []
+    return { value: Array.from(new Set(urls)) }
+  }
 
   const text = typeof raw === "string" ? raw.trim() : raw == null ? "" : String(raw)
   if (text === "") {
@@ -88,7 +99,7 @@ export async function saveProductAction(
   const config = getProductTable(table)
   if (!config) return { ok: false, error: "Unknown product table." }
 
-  const payload: Record<string, string | number | boolean | null> = {}
+  const payload: Record<string, string | number | boolean | string[] | null> = {}
   for (const field of config.fields) {
     if (field.showWhen && !field.showWhen.in.includes(String(values[field.showWhen.field] ?? ""))) {
       payload[field.name] = null
@@ -131,6 +142,129 @@ export async function deleteProductAction(table: string, id: string): Promise<Ac
         : error.message,
     }
   }
+  revalidatePath("/admin")
+  return { ok: true }
+}
+
+export type CableRouteInput = {
+  defaultLengthMm: number
+  minLengthMm: number | null
+  maxLengthMm: number | null
+  standardLengthsMm: number[]
+  isActive: boolean
+}
+
+const isPositiveInt = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n > 0
+
+export async function saveCableRouteAction(routeId: string, input: CableRouteInput): Promise<ActionResult> {
+  await requireAdmin()
+  if (typeof routeId !== "string" || routeId === "") return { ok: false, error: "Unknown cable." }
+
+  const { defaultLengthMm, minLengthMm, maxLengthMm, isActive } = input
+  const lengths = Array.from(new Set(Array.isArray(input.standardLengthsMm) ? input.standardLengthsMm : [])).sort((a, b) => a - b)
+
+  if (!isPositiveInt(defaultLengthMm)) return { ok: false, error: "The nominal length must be a whole number of millimetres." }
+  if (minLengthMm !== null && !isPositiveInt(minLengthMm)) return { ok: false, error: "The minimum length must be a whole number of millimetres." }
+  if (maxLengthMm !== null && !isPositiveInt(maxLengthMm)) return { ok: false, error: "The maximum length must be a whole number of millimetres." }
+  if (minLengthMm !== null && maxLengthMm !== null && minLengthMm > maxLengthMm) {
+    return { ok: false, error: "The minimum length cannot be larger than the maximum length." }
+  }
+  if (lengths.length === 0 || !lengths.every(isPositiveInt)) {
+    return { ok: false, error: "Add at least one standard length, as whole millimetres." }
+  }
+  if (!lengths.includes(defaultLengthMm)) return { ok: false, error: "The nominal length must also be one of the standard lengths." }
+  if (minLengthMm !== null && lengths.some((mm) => mm < minLengthMm)) {
+    return { ok: false, error: "A standard length is shorter than the minimum length." }
+  }
+  if (maxLengthMm !== null && lengths.some((mm) => mm > maxLengthMm)) {
+    return { ok: false, error: "A standard length is longer than the maximum length." }
+  }
+
+  const supabase = createAdminClient()
+  const { error: routeError } = await supabase
+    .from("cable_routes")
+    .update({
+      default_length_mm: defaultLengthMm,
+      min_length_mm: minLengthMm,
+      max_length_mm: maxLengthMm,
+      is_active: isActive === true,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", routeId)
+  if (routeError) return { ok: false, error: routeError.message }
+
+  const { data: existing, error: readError } = await supabase
+    .from("cable_route_length_options")
+    .select("id, length_mm")
+    .eq("route_id", routeId)
+  if (readError) return { ok: false, error: readError.message }
+
+  const rows = (existing ?? []) as { id: string; length_mm: number }[]
+  const removed = rows.filter((r) => !lengths.includes(r.length_mm)).map((r) => r.id)
+  if (removed.length > 0) {
+    const { error } = await supabase.from("cable_route_length_options").delete().in("id", removed)
+    if (error) return { ok: false, error: error.message }
+  }
+
+  const known = new Map(rows.map((r) => [r.length_mm, r.id]))
+  const added = lengths
+    .filter((mm) => !known.has(mm))
+    .map((mm) => ({ route_id: routeId, length_mm: mm, sort_order: (lengths.indexOf(mm) + 1) * 10, is_active: true }))
+  if (added.length > 0) {
+    const { error } = await supabase.from("cable_route_length_options").insert(added)
+    if (error) return { ok: false, error: error.message }
+  }
+
+  for (const [mm, id] of known) {
+    if (!lengths.includes(mm)) continue
+    const { error } = await supabase
+      .from("cable_route_length_options")
+      .update({ sort_order: (lengths.indexOf(mm) + 1) * 10, is_active: true })
+      .eq("id", id)
+    if (error) return { ok: false, error: error.message }
+  }
+
+  revalidatePath("/admin")
+  return { ok: true }
+}
+
+export type MotorControllerPair = { motorId: string; controllerId: string }
+
+/** Replaces the full set of hub motor / controller compatibility pairs. */
+export async function saveMotorControllerCompatibilityAction(pairs: MotorControllerPair[]): Promise<ActionResult> {
+  await requireAdmin()
+  if (!Array.isArray(pairs)) return { ok: false, error: "Invalid compatibility data." }
+
+  const wanted = new Map<string, MotorControllerPair>()
+  for (const pair of pairs) {
+    if (typeof pair?.motorId !== "string" || typeof pair?.controllerId !== "string") {
+      return { ok: false, error: "Invalid compatibility data." }
+    }
+    wanted.set(`${pair.motorId}:${pair.controllerId}`, { motorId: pair.motorId, controllerId: pair.controllerId })
+  }
+
+  const supabase = createAdminClient()
+  const { data: existing, error: readError } = await supabase
+    .from("motor_controller_compatibility")
+    .select("id, motor_id, controller_id")
+  if (readError) return { ok: false, error: readError.message }
+
+  const rows = (existing ?? []) as { id: string; motor_id: string; controller_id: string }[]
+  const known = new Set(rows.map((r) => `${r.motor_id}:${r.controller_id}`))
+  const removed = rows.filter((r) => !wanted.has(`${r.motor_id}:${r.controller_id}`)).map((r) => r.id)
+  const added = [...wanted.entries()]
+    .filter(([key]) => !known.has(key))
+    .map(([, p]) => ({ motor_id: p.motorId, controller_id: p.controllerId }))
+
+  if (removed.length > 0) {
+    const { error } = await supabase.from("motor_controller_compatibility").delete().in("id", removed)
+    if (error) return { ok: false, error: error.message }
+  }
+  if (added.length > 0) {
+    const { error } = await supabase.from("motor_controller_compatibility").insert(added)
+    if (error) return { ok: false, error: error.message }
+  }
+
   revalidatePath("/admin")
   return { ok: true }
 }

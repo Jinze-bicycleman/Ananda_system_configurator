@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useAnandaStore } from "@/lib/ananda-store"
 import { useMotors } from "@/lib/ananda-packages"
 import { cn } from "@/lib/utils"
@@ -33,15 +33,29 @@ export function Step4Drivetrain({ onEditStep }: { onEditStep?: (stepNumber: numb
   const [largestInput, setLargestInput] = useState(s.largestRearTeeth != null ? String(s.largestRearTeeth) : "")
 
   // Gear-hub-only inputs — the up/down internal-gear ratios taken straight
-  // from the hub's datasheet. A fixed reference cog (20T) converts the
-  // ratios into the same "equivalent rear sprocket teeth" shape the
-  // derailleur calculator already uses, so the graph/climbing panel below
-  // don't need a second code path.
-  const GEAR_HUB_REFERENCE_COG = 20
+  // from the hub's datasheet.
   const [hubUpInput, setHubUpInput] = useState(s.hubGearUpRatio != null ? String(s.hubGearUpRatio) : "")
   const [hubDownInput, setHubDownInput] = useState(s.hubGearDownRatio != null ? String(s.hubGearDownRatio) : "")
 
-  const isGearHub = s.drivetrainSystemKind === "gear_hub"
+  // A rear-drive hub motor occupies the rear hub, so an internal gear hub is never available with it.
+  const gearHubBlocked = s.driveType === "hub" && s.hubDrivePosition === "rear"
+  const isGearHub = s.drivetrainSystemKind === "gear_hub" && !gearHubBlocked
+  const hubDrivePosition = s.driveType === "hub" ? s.hubDrivePosition : null
+
+  useEffect(() => {
+    if (gearHubBlocked && s.drivetrainSystemKind === "gear_hub") {
+      s.setField("drivetrainSystemKind", "derailleur")
+      s.setField("hubGearUpRatio", null)
+      s.setField("hubGearDownRatio", null)
+      setHubUpInput("")
+      setHubDownInput("")
+      setSmallestInput(String(DEFAULT_SMALLEST_REAR_TEETH))
+      setLargestInput(String(DEFAULT_LARGEST_REAR_TEETH))
+      s.setField("rearTeeth", DEFAULT_SMALLEST_REAR_TEETH)
+      s.setField("largestRearTeeth", DEFAULT_LARGEST_REAR_TEETH)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gearHubBlocked, s.drivetrainSystemKind])
 
   const parseTeeth = (raw: string): number | null => {
     if (raw.trim() === "") return null
@@ -54,10 +68,18 @@ export function Step4Drivetrain({ onEditStep }: { onEditStep?: (stepNumber: numb
     return Number.isFinite(n) && n > 0 ? n : null
   }
 
-  const validation = useMemo(
-    () => validateToothCounts(parseTeeth(frontInput), parseTeeth(smallestInput), parseTeeth(largestInput)),
-    [frontInput, smallestInput, largestInput],
-  )
+  // A gear hub has one physical rear sprocket, so the derailleur smallest/largest
+  // sprocket rules do not apply; only the chainring, sprocket and hub ratios are checked.
+  const validation = useMemo(() => {
+    if (isGearHub) {
+      const messages: string[] = []
+      const positiveInt = (n: number | null) => n != null && Number.isInteger(n) && n > 0
+      if (!positiveInt(parseTeeth(frontInput))) messages.push("Chainring teeth must be a positive whole number.")
+      if (!positiveInt(parseTeeth(largestInput))) messages.push("Rear sprocket teeth must be a positive whole number.")
+      return { isValid: messages.length === 0, messages }
+    }
+    return validateToothCounts(parseTeeth(frontInput), parseTeeth(smallestInput), parseTeeth(largestInput))
+  }, [isGearHub, frontInput, smallestInput, largestInput])
 
   const commitFront = (raw: string) => {
     setFrontInput(raw)
@@ -73,23 +95,21 @@ export function Step4Drivetrain({ onEditStep }: { onEditStep?: (stepNumber: numb
   }
   const commitHubUp = (raw: string) => {
     setHubUpInput(raw)
-    const ratio = parseRatio(raw)
-    s.setField("hubGearUpRatio", ratio)
-    if (ratio) {
-      const equivalent = Math.round(GEAR_HUB_REFERENCE_COG / ratio)
-      setSmallestInput(String(equivalent))
-      s.setField("rearTeeth", equivalent)
-    }
+    s.setField("hubGearUpRatio", parseRatio(raw))
   }
   const commitHubDown = (raw: string) => {
     setHubDownInput(raw)
-    const ratio = parseRatio(raw)
-    s.setField("hubGearDownRatio", ratio)
-    if (ratio) {
-      const equivalent = Math.round(GEAR_HUB_REFERENCE_COG / ratio)
-      setLargestInput(String(equivalent))
-      s.setField("largestRearTeeth", equivalent)
-    }
+    s.setField("hubGearDownRatio", parseRatio(raw))
+  }
+  // A gear hub has a single physical rear sprocket, so the smallest and
+  // largest rear teeth are both that value; the hub's internal ratios carry
+  // the gear range.
+  const commitHubRearSprocket = (raw: string) => {
+    const teeth = parseTeeth(raw)
+    setSmallestInput(raw)
+    setLargestInput(raw)
+    s.setField("rearTeeth", teeth)
+    s.setField("largestRearTeeth", teeth)
   }
 
   const selectSystemKind = (kind: "derailleur" | "gear_hub") => {
@@ -107,6 +127,14 @@ export function Step4Drivetrain({ onEditStep }: { onEditStep?: (stepNumber: numb
       s.setField("largestRearTeeth", null)
     }
   }
+
+  // The speed graph works in "equivalent rear teeth": a gear hub's internal
+  // ratio r scales the gear ratio by r, which equals dividing the rear teeth by r.
+  const hubRearTeeth = parseTeeth(largestInput)
+  const graphSmallestRearTeeth =
+    isGearHub ? (hubRearTeeth != null && s.hubGearUpRatio ? hubRearTeeth / s.hubGearUpRatio : null) : parseTeeth(smallestInput)
+  const graphLargestRearTeeth =
+    isGearHub ? (hubRearTeeth != null && s.hubGearDownRatio ? hubRearTeeth / s.hubGearDownRatio : null) : parseTeeth(largestInput)
 
   const chainringTeeth = s.selectedChainringTeeth
   const frontTeethEntered = parseTeeth(frontInput)
@@ -185,8 +213,8 @@ export function Step4Drivetrain({ onEditStep }: { onEditStep?: (stepNumber: numb
               { id: "derailleur" as const, label: t("Derailleur System") },
               { id: "gear_hub" as const, label: t("Gear Hub System") },
             ]
-          ).map((opt) => {
-            const selected = (s.drivetrainSystemKind ?? "derailleur") === opt.id
+          ).filter((opt) => !(gearHubBlocked && opt.id === "gear_hub")).map((opt) => {
+            const selected = (isGearHub ? "gear_hub" : "derailleur") === opt.id
             return (
               <button
                 key={opt.id}
@@ -195,7 +223,7 @@ export function Step4Drivetrain({ onEditStep }: { onEditStep?: (stepNumber: numb
                 onClick={() => selectSystemKind(opt.id)}
                 className={cn(
                   "rounded-md border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-                  selected ? "border-primary bg-primary/5 font-semibold text-primary ring-1 ring-primary" : "border-border bg-card text-graphite hover:border-primary/40 hover:bg-secondary/60",
+                  selected ? "border-primary bg-primary/15 font-semibold text-primary shadow-sm ring-1 ring-primary" : "border-border bg-card text-graphite hover:border-primary/40 hover:bg-secondary/60",
                 )}
               >
                 {opt.label}
@@ -204,9 +232,15 @@ export function Step4Drivetrain({ onEditStep }: { onEditStep?: (stepNumber: numb
           })}
         </div>
 
+        {gearHubBlocked && (
+          <p className="mb-4 text-sm text-muted-foreground">
+            {t("A rear-drive hub motor occupies the rear hub, so an internal gear hub is not available. Use a derailleur system.")}
+          </p>
+        )}
+
         {isGearHub ? (
           <>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-y-0">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-y-0 lg:grid-cols-4">
               <ToothCountField
                 id="front-chainring-teeth"
                 label={t("Chainring teeth")}
@@ -215,11 +249,17 @@ export function Step4Drivetrain({ onEditStep }: { onEditStep?: (stepNumber: numb
                 invalid={chainringMismatched}
                 hint={chainringTeeth != null ? t("Must match the {teeth}T chainring from Bike Components", { teeth: chainringTeeth }) : undefined}
               />
+              <ToothCountField
+                id="hub-rear-sprocket-teeth"
+                label={t("Rear sprocket teeth")}
+                value={largestInput}
+                onChange={commitHubRearSprocket}
+              />
               <RatioField id="hub-up-ratio" label={t("Hub gear up ratio")} value={hubUpInput} onChange={commitHubUp} />
               <RatioField id="hub-down-ratio" label={t("Hub gear down ratio")} value={hubDownInput} onChange={commitHubDown} />
             </div>
             <p className="mt-3 text-sm text-muted-foreground">
-              {t("Enter the up (highest) and down (lowest) internal gear ratios from your gear hub's datasheet — e.g. a Shimano Alfine 8 is 1.615 (up) / 0.527 (down).")}
+              {t("Enter the rear sprocket teeth, plus the up (highest) and down (lowest) internal gear ratios from your gear hub's datasheet — e.g. a Shimano Alfine 8 is 1.615 (up) / 0.527 (down).")}
             </p>
           </>
         ) : (
@@ -267,8 +307,8 @@ export function Step4Drivetrain({ onEditStep }: { onEditStep?: (stepNumber: numb
       <div className="mb-8">
         <SpeedCadenceGraph
           frontTeeth={parseTeeth(frontInput)}
-          smallestRearTeeth={parseTeeth(smallestInput)}
-          largestRearTeeth={parseTeeth(largestInput)}
+          smallestRearTeeth={graphSmallestRearTeeth}
+          largestRearTeeth={graphLargestRearTeeth}
           wheelCircumferenceMetres={s.tyreCircumferenceMm ? s.tyreCircumferenceMm / 1000 : null}
           speedLimitKmh={s.speedLimitKmh}
         />
@@ -281,7 +321,9 @@ export function Step4Drivetrain({ onEditStep }: { onEditStep?: (stepNumber: numb
         frontChainringTeeth={parseTeeth(frontInput)}
         largestRearTeeth={parseTeeth(largestInput)}
         wheelRadiusMetres={wheelRadiusMetres}
-        drivetrainEfficiency={motor?.drivetrain_efficiency ?? null}
+        isGearHub={isGearHub}
+        hubGearDownRatio={s.hubGearDownRatio}
+        drivePosition={hubDrivePosition}
         riderWeightKg={s.climbingRiderWeightKg}
         onRiderWeightChange={(kg) => s.setField("climbingRiderWeightKg", kg)}
         assistanceModeKey={s.climbingAssistanceModeKey}

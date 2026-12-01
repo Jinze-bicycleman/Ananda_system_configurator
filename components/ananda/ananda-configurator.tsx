@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { ArrowLeft, ArrowRight, AlertTriangle, Download, FolderOpen, PanelRightOpen } from "lucide-react"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
-import { useAnandaStore, hasBikeCategory, hasCoreComponents, hasDrivetrain, hasProjectContext } from "@/lib/ananda-store"
+import { useAnandaStore, hasBikeCategory, hasCoreComponents, hasDrivetrain, hasProjectContext, hasAccessoryDetails } from "@/lib/ananda-store"
 import { getIncompleteItems } from "@/lib/ananda-validation"
 import { useReportData, generateReportPdf } from "@/lib/ananda-report"
 import { useProjectsStore } from "@/lib/ananda-projects"
@@ -35,6 +35,7 @@ export function AnandaConfigurator() {
   useEffect(() => { setOpen(Math.min(Math.max(state.currentStep - 1, 0), LAST_STEP_INDEX)) }, [state.currentStep])
   const activeProjectId = useProjectsStore((s) => s.activeProjectId)
   const activeProjectName = useProjectsStore((s) => s.projects.find((p) => p.id === s.activeProjectId)?.name ?? null)
+  const activeReferenceNumber = useProjectsStore((s) => s.projects.find((p) => p.id === s.activeProjectId)?.referenceNumber)
   const brandName = useProjectsStore((s) => s.brandName)
   const saveActive = useProjectsStore((s) => s.saveActive)
   const closeActive = useProjectsStore((s) => s.closeActive)
@@ -57,7 +58,7 @@ export function AnandaConfigurator() {
   const handleDownloadReport = async () => {
     setDownloadingReport(true)
     try {
-      await generateReportPdf(reportData, { projectName: activeProjectName ?? undefined, brandName })
+      await generateReportPdf(reportData, { projectName: activeProjectName ?? undefined, brandName, referenceNumber: activeReferenceNumber })
     } finally {
       setDownloadingReport(false)
     }
@@ -67,7 +68,7 @@ export function AnandaConfigurator() {
     hasProjectContext(state),
     hasBikeCategory(state),
     hasCoreComponents(state),
-    hasDrivetrain(state), true, true, false,
+    hasDrivetrain(state), hasAccessoryDetails(state), true, false,
   ], [state])
   const unlocked = complete.map((_, index) => index === 0 || complete[index - 1])
   const [attemptedNext, setAttemptedNext] = useState(false)

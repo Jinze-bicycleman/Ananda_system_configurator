@@ -32,7 +32,7 @@ vi.mock("./i18n/provider", () => ({ useT: () => (text: string) => text }))
 vi.mock("./bike-overview/use-cable-profiles", () => ({ useCableProfiles: () => null }))
 import { generateReportPdf, useReportData, type ReportData } from "./ananda-report"
 import { Step7Report } from "../components/ananda/step7-report"
-import { Series7000HarnessMap } from "../components/ananda/system-diagram/m7200-harness-map"
+import { HarnessDrawing, Series7000HarnessMap } from "../components/ananda/system-diagram/m7200-harness-map"
 
 function report(config = useAnandaStore.getState()) {
   let data!: ReportData
@@ -52,7 +52,8 @@ describe("7000-series shared report and PDF", () => {
     expect(data.harnessSections.map(section => section.lengthMm)).toEqual(values)
     expect(data.harnessSections[2].catalogLengthMm).toBe(850)
     expect(data.cableRows.map(row => row.lengthM)).toEqual(values.map(mm => mm / 1000))
-    const map = renderToStaticMarkup(<Series7000HarnessMap />)
+    // The inline map is a thumbnail; the editable overlays live in the full-size drawing it opens.
+    const map = renderToStaticMarkup(<HarnessDrawing fitWidthPx={1200} />)
     expect(map.match(/aria-label="Edit P[1-5][^"]*length:/g)).toHaveLength(5)
     expect(map).toContain("P4 Rear Light / turn signals: empty")
     expect(map).not.toContain("mm · fixed")
@@ -75,8 +76,8 @@ describe("7000-series shared report and PDF", () => {
     expect(screen).toContain("1370 mm")
     expect(screen).toContain("1.37 m")
     expect(screen).toContain("empty")
-    const map = renderToStaticMarkup(<Series7000HarnessMap />)
-    expect(map).toContain(`${model} harness map`)
+    expect(renderToStaticMarkup(<Series7000HarnessMap />)).toContain(`${model} system diagram`)
+    const map = renderToStaticMarkup(<HarnessDrawing fitWidthPx={1200} />)
     expect(map).toContain("1370 mm")
     expect(map).toContain('width="6468" height="7288"')
     expect(map).toContain("P2 Brake 1: empty")

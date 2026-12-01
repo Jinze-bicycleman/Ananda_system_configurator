@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react"
 import { useAnandaStore } from "@/lib/ananda-store"
-import { CUSTOM_LENGTH_LIMITS_MM, validateCustomLengthMm } from "@/lib/bike-overview/templates"
+import { validateCustomLengthMm } from "@/lib/bike-overview/templates"
 import type { HarnessCableSection } from "@/lib/m7200-harness"
 
 export function HarnessSectionLengthEditor({ section }: { section: HarnessCableSection }) {
@@ -21,11 +21,11 @@ export function HarnessSectionLengthEditor({ section }: { section: HarnessCableS
       <h4 className="font-semibold">{section.label}</h4>
       {section.catalogLengthMm != null && <p className="text-xs text-muted-foreground">Catalog sensor lead: {section.catalogLengthMm} mm. The configured section length can be changed below.</p>}
       <label htmlFor={id} className="block text-sm">Cable length (mm)</label>
-      <input id={id} type="number" inputMode="numeric" min={CUSTOM_LENGTH_LIMITS_MM.min} max={CUSTOM_LENGTH_LIMITS_MM.max} step="any"
+      <input id={id} type="number" inputMode="numeric" min={1} step={1}
         value={draft} onChange={event => { setDraft(event.target.value); setSaved(false) }}
         aria-invalid={draft !== "" && !!error} aria-describedby={`${id}-help`}
         className="min-h-11 w-full border border-border bg-background px-3 text-sm" />
-      <p id={`${id}-help`} className="text-xs text-muted-foreground">{draft !== "" && error ? error : `Between ${CUSTOM_LENGTH_LIMITS_MM.min} and ${CUSTOM_LENGTH_LIMITS_MM.max} mm.`}</p>
+      <p id={`${id}-help`} className="text-xs text-muted-foreground">{draft !== "" && error ? error : "Enter the length in whole millimetres."}</p>
       <button type="submit" disabled={!!error} className="min-h-11 border border-primary bg-primary px-4 text-sm font-semibold text-white disabled:opacity-40">Save length</button>
       <p role="status" className="text-xs text-primary">{saved ? "Length saved" : ""}</p>
     </form>

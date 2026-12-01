@@ -20,7 +20,7 @@ export const APP_INTRO = {
 export const APP_FEATURES: string[] = [
   "Bluetooth connection",
   "System health check",
-  "Motor boost adjustment",
+  "Assist Adjustment",
   "Security & bike finder",
   "Ride history",
   "Live ride tracking",
