@@ -121,37 +121,46 @@ export interface WheelTorqueInput {
   motorType: MotorType
   riderPedalTorqueNm: number
   motorTorqueDeliveredNm: number
+  /**
+   * Overall mechanical multiplier from crank to wheel (see `overallGearMultiplier`):
+   * derailleur = rear / front; gear hub = rear / front / hubGearDownRatio.
+   */
   gearMultiplier: number
-  /** Mid-drive: efficiency of the full motor+chain path. Defaults to 0.93. */
-  drivetrainEfficiency?: number | null
   /** Hub motor: efficiency of the rider's own chain path only. Defaults to 0.93. */
   humanDrivetrainEfficiency?: number | null
 }
 
 /**
- * Mid-drive: totalWheelTorqueNm = (riderTorque + motorTorque) * gearMultiplier * drivetrainEfficiency
- * Hub:       totalWheelTorqueNm = motorTorque + riderTorque * gearMultiplier * humanDrivetrainEfficiency
+ * Overall crank-to-wheel torque multiplier for a mid-drive bike.
+ *
+ * Derailleur: largestRearTeeth / frontChainringTeeth
+ * Gear hub:   (rearSprocketTeeth / frontChainringTeeth) / hubGearDownRatio
+ */
+export function overallGearMultiplier(
+  frontChainringTeeth: number,
+  largestRearTeeth: number,
+  hubGearDownRatio?: number | null,
+): number {
+  const base = largestRearTeeth / frontChainringTeeth
+  return hubGearDownRatio != null && hubGearDownRatio > 0 ? base / hubGearDownRatio : base
+}
+
+/**
+ * Mid-drive: maxWheelTorqueNm = (motorTorque + riderTorque) * gearMultiplier
+ * Hub motor: maxWheelTorqueNm = motorTorque + riderTorque * gearMultiplier * humanDrivetrainEfficiency
  *
  * A hub motor's torque is already applied at the wheel, so it is never
  * multiplied by the bicycle gear ratio.
  */
 export function calculateWheelTorqueNm(input: WheelTorqueInput): number {
-  const {
-    motorType,
-    riderPedalTorqueNm,
-    motorTorqueDeliveredNm,
-    gearMultiplier,
-    drivetrainEfficiency,
-    humanDrivetrainEfficiency,
-  } = input
+  const { motorType, riderPedalTorqueNm, motorTorqueDeliveredNm, gearMultiplier, humanDrivetrainEfficiency } = input
 
   if (motorType === "hub") {
     const efficiency = humanDrivetrainEfficiency ?? HUMAN_DRIVETRAIN_EFFICIENCY
     return motorTorqueDeliveredNm + riderPedalTorqueNm * gearMultiplier * efficiency
   }
 
-  const efficiency = drivetrainEfficiency ?? DEFAULT_DRIVETRAIN_EFFICIENCY
-  return (riderPedalTorqueNm + motorTorqueDeliveredNm) * gearMultiplier * efficiency
+  return (riderPedalTorqueNm + motorTorqueDeliveredNm) * gearMultiplier
 }
 
 // --- Climbing grade -----------------------------------------------------------
@@ -226,6 +235,10 @@ export interface ClimbingAbilityInput {
   riderWeightKg: number
   bikeWeightKg: number
   wheelRadiusMetres: number | null
+  /** Gear-hub systems divide the gear multiplier by the hub's lowest-gear ratio. */
+  isGearHub?: boolean
+  hubGearDownRatio?: number | null
+  /** @deprecated No longer used: the mid-drive formula has no efficiency term. */
   drivetrainEfficiency?: number | null
 }
 
@@ -251,17 +264,23 @@ export function computeClimbingAbility(input: ClimbingAbilityInput): ClimbingAbi
   const missingFields: string[] = []
   if (input.frontChainringTeeth == null) missingFields.push("front chainring teeth")
   if (input.largestRearTeeth == null) missingFields.push("largest rear sprocket teeth")
+  if (input.isGearHub && !(input.hubGearDownRatio != null && input.hubGearDownRatio > 0)) {
+    missingFields.push("hub gear down ratio")
+  }
   if (input.wheelRadiusMetres == null) missingFields.push("wheel circumference")
   if (missingFields.length > 0) return { status: "missing-data", missingFields }
 
-  const gearMultiplier = gearRatio(input.largestRearTeeth as number, input.frontChainringTeeth as number)
+  const gearMultiplier = overallGearMultiplier(
+    input.frontChainringTeeth as number,
+    input.largestRearTeeth as number,
+    input.isGearHub ? input.hubGearDownRatio : null,
+  )
   const assistance = calculateAssistance(input.riderPedalTorqueNm, input.assistanceMultiplier, input.motorMaxTorqueNm)
   const totalWheelTorqueNm = calculateWheelTorqueNm({
     motorType: input.motorType,
     riderPedalTorqueNm: input.riderPedalTorqueNm,
     motorTorqueDeliveredNm: assistance.motorTorqueDeliveredNm,
     gearMultiplier,
-    drivetrainEfficiency: input.drivetrainEfficiency,
   })
   const systemWeightKg = input.riderWeightKg + input.bikeWeightKg
   const grade = calculateClimbingGrade(totalWheelTorqueNm, input.wheelRadiusMetres as number, systemWeightKg)

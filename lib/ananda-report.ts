@@ -207,7 +207,8 @@ export function useReportData(config?: AnandaConfig) {
           riderWeightKg: s.climbingRiderWeightKg,
           bikeWeightKg: 25,
           wheelRadiusMetres,
-          drivetrainEfficiency: motor?.drivetrain_efficiency ?? null,
+          isGearHub: s.drivetrainSystemKind === "gear_hub",
+          hubGearDownRatio: s.hubGearDownRatio,
         })
       : null
   const climbing = {

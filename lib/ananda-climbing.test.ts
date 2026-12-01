@@ -7,6 +7,7 @@ import {
   computeClimbingAbility,
   fallbackWheelRadiusMetres,
   gearRatio,
+  overallGearMultiplier,
   speedAtCadenceKmh,
   validateToothCounts,
   wheelRadiusFromCircumferenceMm,
@@ -92,15 +93,26 @@ describe("calculateAssistance", () => {
 describe("calculateWheelTorqueNm", () => {
   const gearMultiplier = LARGEST_REAR_TEETH / FRONT_TEETH
 
-  it("mid-drive: (rider + motor) * gearMultiplier * efficiency", () => {
+  it("mid-drive derailleur: (motor + rider) * largestRear / front", () => {
     const wheelTorque = calculateWheelTorqueNm({
       motorType: "mid_drive",
       riderPedalTorqueNm: RIDER_TORQUE_NM,
       motorTorqueDeliveredNm: 60,
       gearMultiplier,
-      drivetrainEfficiency: 0.93,
     })
-    expect(wheelTorque).toBeCloseTo((30 + 60) * gearMultiplier * 0.93, 6)
+    expect(wheelTorque).toBeCloseTo((30 + 60) * gearMultiplier, 6)
+  })
+
+  it("mid-drive gear hub: (motor + rider) * (rear / front) / hubDownRatio", () => {
+    const hubMultiplier = overallGearMultiplier(FRONT_TEETH, 20, 0.527)
+    expect(hubMultiplier).toBeCloseTo(20 / FRONT_TEETH / 0.527, 10)
+    const wheelTorque = calculateWheelTorqueNm({
+      motorType: "mid_drive",
+      riderPedalTorqueNm: RIDER_TORQUE_NM,
+      motorTorqueDeliveredNm: 60,
+      gearMultiplier: hubMultiplier,
+    })
+    expect(wheelTorque).toBeCloseTo(((30 + 60) * (20 / FRONT_TEETH)) / 0.527, 6)
   })
 
   it("hub: motor + rider * gearMultiplier * humanEfficiency (motor not multiplied by gear ratio)", () => {
@@ -114,22 +126,6 @@ describe("calculateWheelTorqueNm", () => {
     expect(wheelTorque).toBeCloseTo(60 + 30 * gearMultiplier * 0.93, 6)
   })
 
-  it("defaults efficiency to 0.93 when not supplied", () => {
-    const withDefault = calculateWheelTorqueNm({
-      motorType: "mid_drive",
-      riderPedalTorqueNm: 30,
-      motorTorqueDeliveredNm: 60,
-      gearMultiplier,
-    })
-    const explicit = calculateWheelTorqueNm({
-      motorType: "mid_drive",
-      riderPedalTorqueNm: 30,
-      motorTorqueDeliveredNm: 60,
-      gearMultiplier,
-      drivetrainEfficiency: 0.93,
-    })
-    expect(withDefault).toBeCloseTo(explicit, 10)
-  })
 })
 
 describe("calculateClimbingGrade", () => {
@@ -168,7 +164,7 @@ describe("classifyGradeScenario", () => {
 
 // --- Full acceptance-test scenarios from the product spec -------------------
 // Fixture: 34T front, 51T largest rear, 700C wheel (r=0.37m), 75kg rider +
-// 25kg bike, 30Nm "Normal effort" pedal torque, 0.93 drivetrain efficiency.
+// 25kg bike, 30Nm "Normal effort" pedal torque.
 
 describe("acceptance test 1: Trail mode (2.0x), mid-drive, demand within motor max", () => {
   it("computes the documented wheel torque and climbing grade", () => {
@@ -187,7 +183,7 @@ describe("acceptance test 1: Trail mode (2.0x), mid-drive, demand within motor m
     if (result.status !== "missing-data" && result.status !== "exceeded") {
       expect(result.assistance.motorTorqueDeliveredNm).toBe(60)
       expect(result.assistance.isCappedByMotorMax).toBe(false)
-      expect(result.totalWheelTorqueNm).toBeCloseTo(125.55, 1)
+      expect(result.totalWheelTorqueNm).toBeCloseTo((30 + 60) * (51 / 34), 6)
       expect(result.gradePercent).not.toBeNull()
       expect(result.gradePercent).toBeGreaterThan(0)
     }

@@ -28,7 +28,8 @@ export function ClimbingAbilityPanel({
   frontChainringTeeth,
   largestRearTeeth,
   wheelRadiusMetres,
-  drivetrainEfficiency,
+  isGearHub,
+  hubGearDownRatio,
   riderWeightKg,
   onRiderWeightChange,
   assistanceModeKey,
@@ -42,7 +43,8 @@ export function ClimbingAbilityPanel({
   frontChainringTeeth: number | null
   largestRearTeeth: number | null
   wheelRadiusMetres: number | null
-  drivetrainEfficiency: number | null
+  isGearHub: boolean
+  hubGearDownRatio: number | null
   riderWeightKg: number
   onRiderWeightChange: (kg: number) => void
   assistanceModeKey: string
@@ -69,9 +71,10 @@ export function ClimbingAbilityPanel({
       riderWeightKg,
       bikeWeightKg: DEFAULT_BIKE_WEIGHT_KG,
       wheelRadiusMetres,
-      drivetrainEfficiency,
+      isGearHub,
+      hubGearDownRatio,
     })
-  }, [motorType, activeMode, motorMaxTorqueNm, pedalPreset, frontChainringTeeth, largestRearTeeth, riderWeightKg, wheelRadiusMetres, drivetrainEfficiency])
+  }, [motorType, activeMode, motorMaxTorqueNm, pedalPreset, frontChainringTeeth, largestRearTeeth, riderWeightKg, wheelRadiusMetres, isGearHub, hubGearDownRatio])
 
   const systemWeightKg = riderWeightKg + DEFAULT_BIKE_WEIGHT_KG
 
