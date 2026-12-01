@@ -18,6 +18,13 @@ const BIKE_CATEGORIES = [
     image: "/images/bike-category-city.jpg",
   },
   {
+    id: "Urban Commuter",
+    contentKey: "urban",
+    label: "Urban Commuter",
+    description: "Everyday urban riding with fenders, lights and racks, built for stop-and-go city traffic.",
+    image: "/images/bike-category-urban-commuter.png",
+  },
+  {
     id: "Cargo bike",
     contentKey: "cargo",
     label: "Family / Cargo",
@@ -75,7 +82,7 @@ function DriveUnitSection() {
                     d.disabled
                       ? "cursor-not-allowed border-border text-muted-foreground opacity-50"
                       : selected
-                        ? "border-primary bg-primary/5 font-semibold text-primary ring-1 ring-primary"
+                        ? "border-primary bg-primary/15 font-semibold text-primary shadow-sm ring-1 ring-primary"
                         : "border-border bg-card text-graphite hover:border-primary/40 hover:bg-secondary/60",
                   )}
                 >
@@ -101,7 +108,7 @@ function DriveUnitSection() {
                   className={cn(
                     "flex min-w-0 flex-1 basis-24 items-center justify-center gap-1.5 rounded-md border px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                     selected
-                      ? "border-primary bg-primary/5 font-semibold text-primary ring-1 ring-primary"
+                      ? "border-primary bg-primary/15 font-semibold text-primary shadow-sm ring-1 ring-primary"
                       : "border-border bg-card text-graphite hover:border-primary/40 hover:bg-secondary/60",
                   )}
                 >
@@ -160,7 +167,7 @@ export function Step2BikeCategory() {
                 onClick={() => s.setBikeCategory(category.id)}
                 className={cn(
                   "group group/choose relative overflow-hidden rounded-lg border text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-                  selected ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-border bg-card hover:border-primary/40",
+                  selected ? "border-primary bg-primary/15 shadow-sm ring-1 ring-primary" : "border-border bg-card hover:border-primary/40",
                 )}
               >
                 {!selected && <ChooseOverlay />}

@@ -195,7 +195,7 @@ export function Step4Drivetrain({ onEditStep }: { onEditStep?: (stepNumber: numb
                 onClick={() => selectSystemKind(opt.id)}
                 className={cn(
                   "rounded-md border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-                  selected ? "border-primary bg-primary/5 font-semibold text-primary ring-1 ring-primary" : "border-border bg-card text-graphite hover:border-primary/40 hover:bg-secondary/60",
+                  selected ? "border-primary bg-primary/15 font-semibold text-primary shadow-sm ring-1 ring-primary" : "border-border bg-card text-graphite hover:border-primary/40 hover:bg-secondary/60",
                 )}
               >
                 {opt.label}

@@ -57,8 +57,19 @@ export async function logoutAction() {
   redirect("/admin/login")
 }
 
-function coerce(field: ProductField, raw: unknown): { value: string | number | boolean | null } | { error: string } {
+function coerce(field: ProductField, raw: unknown): { value: string | number | boolean | string[] | null } | { error: string } {
   if (field.type === "boolean") return { value: raw === true || raw === "true" }
+
+  if (field.type === "images") {
+    let parsed: unknown = []
+    try {
+      parsed = typeof raw === "string" ? JSON.parse(raw || "[]") : raw
+    } catch {
+      return { error: `${field.label} could not be read.` }
+    }
+    const urls = Array.isArray(parsed) ? parsed.filter((u): u is string => typeof u === "string" && /^https?:\/\//i.test(u)) : []
+    return { value: Array.from(new Set(urls)) }
+  }
 
   const text = typeof raw === "string" ? raw.trim() : raw == null ? "" : String(raw)
   if (text === "") {
@@ -88,7 +99,7 @@ export async function saveProductAction(
   const config = getProductTable(table)
   if (!config) return { ok: false, error: "Unknown product table." }
 
-  const payload: Record<string, string | number | boolean | null> = {}
+  const payload: Record<string, string | number | boolean | string[] | null> = {}
   for (const field of config.fields) {
     if (field.showWhen && !field.showWhen.in.includes(String(values[field.showWhen.field] ?? ""))) {
       payload[field.name] = null

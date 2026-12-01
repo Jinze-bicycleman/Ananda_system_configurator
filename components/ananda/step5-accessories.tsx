@@ -310,7 +310,7 @@ export function Step5Accessories() {
                         onClick={() => s.toggleAccessory(acc.id)}
                         className={cn(
  "product-card group/choose relative overflow-hidden text-left border transition-all p-0 w-full",
-                          selected ? "border-primary shadow-md shadow-primary/10" : "border-border hover:border-primary/40",
+                          selected ? "border-primary bg-primary/10 shadow-md shadow-primary/10" : "border-border hover:border-primary/40",
                         )}
                       >
                         {!selected && <ChooseOverlay />}
@@ -327,7 +327,7 @@ export function Step5Accessories() {
                         <div
                           className={cn(
  "relative flex items-center justify-center h-16 overflow-hidden",
-                            selected ? "bg-primary/5" : "bg-surface",
+                            selected ? "bg-primary/15" : "bg-surface",
                           )}
                         >
                           <svg className="absolute inset-0 w-full h-full" viewBox="0 0 160 64" preserveAspectRatio="none">

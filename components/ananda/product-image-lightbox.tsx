@@ -11,19 +11,20 @@ interface ProductImageLightboxProps {
   images: string[]
   open: boolean
   onOpenChange: (open: boolean) => void
+  startIndex?: number
 }
 
 // Large-image pop-up with a corner close button. Takes a list so a product can
 // gain more pictures later: with two or more images, previous/next buttons,
 // arrow keys and a thumbnail strip appear automatically.
-export function ProductImageLightbox({ title, images, open, onOpenChange }: ProductImageLightboxProps) {
+export function ProductImageLightbox({ title, images, open, onOpenChange, startIndex = 0 }: ProductImageLightboxProps) {
   const t = useT()
-  const [index, setIndex] = useState(0)
+  const [index, setIndex] = useState(startIndex)
   const count = images.length
 
   useEffect(() => {
-    if (open) setIndex(0)
-  }, [open])
+    if (open) setIndex(startIndex)
+  }, [open, startIndex])
 
   const go = (delta: number) => setIndex((current) => (current + delta + count) % count)
 
@@ -41,11 +42,6 @@ export function ProductImageLightbox({ title, images, open, onOpenChange }: Prod
       >
         <div className="flex items-center justify-between gap-4 border-b border-border bg-surface px-5 py-3 pr-12">
           <DialogTitle className="min-w-0 truncate text-sm font-semibold text-graphite">{title}</DialogTitle>
-          {count > 1 && (
-            <span className="shrink-0 tabular-nums text-xs text-muted-foreground" aria-live="polite">
-              {index + 1} / {count}
-            </span>
-          )}
           <DialogDescription className="sr-only">{count > 1 ? t("Enlarged product images. Use the arrows to browse.") : t("Enlarged product image.")}</DialogDescription>
         </div>
 

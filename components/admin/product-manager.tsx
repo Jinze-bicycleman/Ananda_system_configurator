@@ -24,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { ImageField } from "./image-field"
+import { ImageGalleryField } from "./image-gallery-field"
 
 type FormValues = Record<string, string | boolean>
 
@@ -32,6 +33,7 @@ function toForm(config: ProductTable, record: ProductRecord | null): FormValues 
   for (const f of config.fields) {
     const raw = record?.[f.name]
     if (f.type === "boolean") values[f.name] = record ? Boolean(raw) : f.name === "is_active"
+    else if (f.type === "images") values[f.name] = JSON.stringify(Array.isArray(raw) ? raw : [])
     else values[f.name] = raw == null ? (f.name === "sort_order" && !record ? "100" : "") : String(raw)
   }
   return values
@@ -203,8 +205,9 @@ export function ProductManager({ config, records }: { config: ProductTable; reco
     })
   }
 
-  const formFields = config.fields.filter((f) => f.type !== "image")
+  const formFields = config.fields.filter((f) => f.type !== "image" && f.type !== "images")
   const imageField = config.fields.find((f) => f.type === "image")
+  const galleryField = config.fields.find((f) => f.type === "images")
 
   return (
     <div className="space-y-4">
@@ -282,10 +285,15 @@ export function ProductManager({ config, records }: { config: ProductTable; reco
           </DialogHeader>
 
           <div className="space-y-5">
-            {imageField && (
+            {imageField && galleryField && (
               <div className="space-y-2">
-                <Label htmlFor={`field-${imageField.name}`}>{imageField.label}</Label>
-                <FieldInput field={imageField} value={form[imageField.name] ?? ""} onChange={(v) => setForm((f) => ({ ...f, [imageField.name]: v }))} />
+                <Label htmlFor={`field-${galleryField.name}`}>{galleryField.label}</Label>
+                <ImageGalleryField
+                  id={`field-${galleryField.name}`}
+                  cover={String(form[imageField.name] ?? "")}
+                  imagesJson={String(form[galleryField.name] ?? "[]")}
+                  onChange={({ cover, imagesJson }) => setForm((f) => ({ ...f, [imageField.name]: cover, [galleryField.name]: imagesJson }))}
+                />
               </div>
             )}
             <div className="grid gap-4 sm:grid-cols-2">

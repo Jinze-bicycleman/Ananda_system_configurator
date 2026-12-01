@@ -1,4 +1,4 @@
-export type FieldType = "text" | "textarea" | "number" | "integer" | "boolean" | "select" | "image" | "url"
+export type FieldType = "text" | "textarea" | "number" | "integer" | "boolean" | "select" | "image" | "images" | "url"
 
 export type ProductField = {
   name: string
@@ -33,6 +33,7 @@ export type ProductTable = {
 
 const common: ProductField[] = [
   { name: "image_url", label: "Picture", type: "image" },
+  { name: "image_urls", label: "Pictures", type: "images" },
   { name: "short_description", label: "Description", type: "textarea" },
   { name: "datasheet_url", label: "Datasheet link", type: "url" },
   { name: "sort_order", label: "Display order", type: "integer", hint: "Lower numbers appear first." },
@@ -41,6 +42,7 @@ const common: ProductField[] = [
 
 const simple: ProductField[] = [
   { name: "image_url", label: "Picture", type: "image" },
+  { name: "image_urls", label: "Pictures", type: "images" },
   { name: "short_description", label: "Description", type: "textarea" },
   { name: "sort_order", label: "Display order", type: "integer", hint: "Lower numbers appear first." },
   { name: "is_active", label: "Visible in configurator", type: "boolean" },
@@ -366,6 +368,7 @@ export const PRODUCT_TABLES: ProductTable[] = [
       { name: "teeth", label: "Teeth", type: "integer", hint: "Chainrings only." },
       { name: "weight_kg", label: "Weight (kg)", type: "number" },
       { name: "image_url", label: "Picture", type: "image" },
+      { name: "image_urls", label: "Pictures", type: "images" },
       { name: "short_description", label: "Description", type: "textarea" },
       ...listing,
     ],
@@ -376,4 +379,4 @@ export function getProductTable(table: string) {
   return PRODUCT_TABLES.find((t) => t.table === table)
 }
 
-export type ProductRecord = Record<string, string | number | boolean | null> & { id: string }
+export type ProductRecord = Record<string, string | number | boolean | string[] | null> & { id: string }

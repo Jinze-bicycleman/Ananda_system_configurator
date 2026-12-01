@@ -38,6 +38,7 @@ import {
 import { StepHeader, SectionLabel, TechSpecRow, ChooseOverlay } from "./ui-primitives"
 import { StatusBadge } from "./status-badge"
 import { ProductImageLightbox } from "./product-image-lightbox"
+import { ProductImageCarousel } from "./product-image-carousel"
 import { FullSpecDialog, type Spec } from "./full-spec-dialog"
 import { cn } from "@/lib/utils"
 import { useT } from "@/lib/i18n/provider"
@@ -74,6 +75,7 @@ function OptionCard({
 }) {
   const t = useT()
   const [lightboxOpen, setLightboxOpen] = useState(false)
+  const [lightboxStart, setLightboxStart] = useState(0)
   const [specOpen, setSpecOpen] = useState(false)
   const allSpecs = [...specs, ...(fullSpecs ?? [])]
   const hasFullSpecs = allSpecs.some((sp) => sp.value != null)
@@ -94,30 +96,17 @@ function OptionCard({
           </div>
         )}
         {images.length > 0 ? (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
+          <ProductImageCarousel
+            title={title}
+            images={images}
+            selected={selected}
+            onEnlarge={(index) => {
+              setLightboxStart(index)
               setLightboxOpen(true)
             }}
-            aria-label={t("Enlarge image of {title}", { title }) + (images.length > 1 ? ` (${t("{count} images", { count: images.length })})` : "")}
-            className={cn(
- "group relative flex h-24 shrink-0 cursor-zoom-in items-center justify-center overflow-hidden",
-              selected ? "bg-primary/5" : "bg-surface",
-            )}
-          >
-            <img src={images[0] || "/placeholder.svg"} alt={title} className="relative z-10 max-h-16 object-contain" crossOrigin="anonymous" />
-            <span className="absolute bottom-1.5 right-1.5 z-20 flex h-6 w-6 items-center justify-center rounded-md border border-border bg-background/90 text-muted-foreground transition-colors group-hover:border-primary group-hover:text-primary">
-              <ZoomIn className="h-3.5 w-3.5" />
-            </span>
-            {images.length > 1 && (
-              <span className="absolute bottom-1.5 left-1.5 z-20 rounded-md border border-border bg-background/90 px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground">
-                1 / {images.length}
-              </span>
-            )}
-          </button>
+          />
         ) : (
-          <div className={cn("flex h-24 shrink-0 items-center justify-center", selected ? "bg-primary/5" : "bg-surface")}>
+          <div className={cn("flex h-32 shrink-0 items-center justify-center", selected ? "bg-primary/10" : "bg-surface")}>
             <ImageIcon className={cn("w-8 h-8", selected ? "text-primary/40" : "text-border")} />
           </div>
         )}
@@ -144,7 +133,7 @@ function OptionCard({
           )}
         </div>
       </div>
-      <ProductImageLightbox title={title} images={images} open={lightboxOpen} onOpenChange={setLightboxOpen} />
+      <ProductImageLightbox title={title} images={images} open={lightboxOpen} startIndex={lightboxStart} onOpenChange={setLightboxOpen} />
       <FullSpecDialog title={title} specs={allSpecs} images={images} datasheetUrl={datasheetUrl} open={specOpen} onOpenChange={setSpecOpen} />
     </>
   )
@@ -371,9 +360,9 @@ function ConfigRow({
   return (
     <section
       id={`config-${itemKey}`}
-      className={cn("mb-6 rounded-lg border", emphasize ? "border-primary/40 bg-primary/[0.02] p-4" : "border-transparent")}
+      className={cn("mb-8 rounded-lg border bg-card p-4 sm:p-5", emphasize ? "border-primary/40" : "border-border")}
     >
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <SectionLabel>{label}</SectionLabel>
           {emphasize && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{t("Core component")}</span>}
@@ -545,7 +534,7 @@ function PedalSensorRowSection({
           <OptionCard
             key={sensor.id}
             title={sensor.model}
-            images={productImages(sensor.image_url)}
+            images={productImages(sensor.image_url, sensor.image_urls)}
             datasheetUrl={sensor.datasheet_url}
             specs={[
               { label: "Mounting", value: sensor.mounting_position },
@@ -639,7 +628,7 @@ export function Step3PackageConfiguration() {
       <StepHeader
         step={3}
         title={t("Package Configuration")}
-        subtitle={t("Choose the components for your system from compatible Ananda products. Every part except the motor can instead be sourced from your own 3rd party supplier, or marked as not needed where allowed.")}
+        subtitle={t("Choose the components for your system from compatible Ananda products.")}
       />
 
       <ConfigRow
@@ -671,7 +660,7 @@ export function Step3PackageConfiguration() {
             <OptionCard
               key={m.id}
               title={m.model}
-              images={productImages(m.image_url, m.image_path)}
+              images={productImages(m.image_url, m.image_path, m.image_urls)}
               datasheetUrl={m.datasheet_url}
               specs={[
                 { label: "Torque", value: m.torque_nm ? `${m.torque_nm}Nm` : null },
@@ -732,7 +721,7 @@ export function Step3PackageConfiguration() {
             <OptionCard
               key={b.id}
               title={b.model}
-              images={productImages(b.image_url, b.image_path)}
+              images={productImages(b.image_url, b.image_path, b.image_urls)}
               datasheetUrl={b.datasheet_url}
               specs={[
                 { label: "Energy", value: batteryEnergyWhLabel(b, s.voltagePlatform) },
@@ -808,7 +797,7 @@ export function Step3PackageConfiguration() {
             <OptionCard
               key={d.id}
               title={d.model}
-              images={productImages(d.image_url, d.image_path)}
+              images={productImages(d.image_url, d.image_path, d.image_urls)}
               datasheetUrl={d.datasheet_url}
               specs={[
                 { label: "Size", value: d.size },
@@ -862,7 +851,7 @@ export function Step3PackageConfiguration() {
             <OptionCard
               key={sensor.id}
               title={sensor.model}
-              images={productImages(sensor.image_url)}
+              images={productImages(sensor.image_url, sensor.image_urls)}
               datasheetUrl={sensor.datasheet_url}
               specs={[
                 { label: "Type", value: speedSensorTypeLabel(sensor.mounting_position) },
@@ -971,7 +960,7 @@ export function Step3PackageConfiguration() {
               <OptionCard
                 key={c.id}
                 title={c.model}
-                images={productImages(c.image_url, c.image_path)}
+                images={productImages(c.image_url, c.image_path, c.image_urls)}
                 datasheetUrl={c.datasheet_url}
                 specs={[
                   { label: "Rated Power", value: c.rated_power_w ? `${c.rated_power_w}W` : null },
@@ -1012,7 +1001,7 @@ export function Step3PackageConfiguration() {
         />
       )}
 
-      <section id="config-bikeComponents-panel" className="mb-6 border border-transparent">
+      <section id="config-bikeComponents-panel" className="mb-8 rounded-lg border border-border bg-card p-4 sm:p-5">
         <div className="mb-4 flex items-center gap-2">
           <SectionLabel>{t("Bike Components")}</SectionLabel>
           <span className="text-xs font-semibold text-muted-foreground">{t("Optional")}</span>
@@ -1040,7 +1029,7 @@ export function Step3PackageConfiguration() {
                       <OptionCard
                         key={c.id}
                         title={c.model}
-                        images={productImages(c.image_url)}
+                        images={productImages(c.image_url, c.image_urls)}
                         specs={[
                           { label: "Teeth", value: c.teeth != null ? `${c.teeth}T` : null },
                           { label: "Description", value: c.short_description },

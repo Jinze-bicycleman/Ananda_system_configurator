@@ -18,6 +18,7 @@ export type MotorRow = {
   communication_protocol: string | null
   image_url: string | null
   image_path: string | null
+  image_urls: string[] | null
   datasheet_url: string | null
   short_description: string | null
   is_recommended: boolean
@@ -51,6 +52,7 @@ export type ControllerRow = {
   weight_kg: number | null
   image_url: string | null
   image_path: string | null
+  image_urls: string[] | null
   datasheet_url: string | null
   short_description: string | null
   is_active: boolean
@@ -73,6 +75,7 @@ export type HmiDisplayRow = {
   certifications: string | null
   image_url: string | null
   image_path: string | null
+  image_urls: string[] | null
   datasheet_url: string | null
   short_description: string | null
   is_active: boolean
@@ -109,6 +112,7 @@ export type BatteryRow = {
   safety_certificate: string | null
   image_url: string | null
   image_path: string | null
+  image_urls: string[] | null
   datasheet_url: string | null
   short_description: string | null
   is_active: boolean
@@ -116,16 +120,16 @@ export type BatteryRow = {
 }
 
 const MOTOR_COLUMNS =
-  "id, model, motor_type, torque_nm, rated_power_w, peak_power_w, weight_kg, size, voltage_v, controller_requirement, pedal_sensing, communication_protocol, image_url, image_path, datasheet_url, short_description, is_recommended, is_active, sort_order, rpm, max_efficiency, noise_grade_db, waterproof, color, construction, light_drive_capacity, sensor_description, shaft_interface, mounting_interface, drivetrain_efficiency"
+  "id, model, motor_type, torque_nm, rated_power_w, peak_power_w, weight_kg, size, voltage_v, controller_requirement, pedal_sensing, communication_protocol, image_url, image_path, image_urls, datasheet_url, short_description, is_recommended, is_active, sort_order, rpm, max_efficiency, noise_grade_db, waterproof, color, construction, light_drive_capacity, sensor_description, shaft_interface, mounting_interface, drivetrain_efficiency"
 
 const CONTROLLER_COLUMNS =
-  "id, model, compatible_motor_type, voltage_v, rated_power_w, peak_power_w, rated_current_a, peak_current_a, communication_protocol, connection_type, size, weight_kg, image_url, image_path, datasheet_url, short_description, is_active, sort_order"
+  "id, model, compatible_motor_type, voltage_v, rated_power_w, peak_power_w, rated_current_a, peak_current_a, communication_protocol, connection_type, size, weight_kg, image_url, image_path, image_urls, datasheet_url, short_description, is_active, sort_order"
 
 const HMI_COLUMNS =
-  "id, model, size, bluetooth, weight_kg, has_4g, has_gps, display_material, connection_type, voltage_v, communication_protocol, mounting_position, certifications, image_url, image_path, datasheet_url, short_description, is_active, sort_order"
+  "id, model, size, bluetooth, weight_kg, has_4g, has_gps, display_material, connection_type, voltage_v, communication_protocol, mounting_position, certifications, image_url, image_path, image_urls, datasheet_url, short_description, is_active, sort_order"
 
 const BATTERY_COLUMNS =
-  "id, model, capacity_ah, capacity_ah_secondary, capacity_wh, capacity_wh_secondary, weight_kg, size, voltage_v, voltage_option, max_continuous_discharge_current_a, max_continuous_discharge_current_secondary_a, normal_discharge_current_a, normal_discharge_current_secondary_a, communication_protocol, communication_protocols, length_mm, width_mm, height_mm, safety_certificate, image_url, image_path, datasheet_url, short_description, is_active, sort_order"
+  "id, model, capacity_ah, capacity_ah_secondary, capacity_wh, capacity_wh_secondary, weight_kg, size, voltage_v, voltage_option, max_continuous_discharge_current_a, max_continuous_discharge_current_secondary_a, normal_discharge_current_a, normal_discharge_current_secondary_a, communication_protocol, communication_protocols, length_mm, width_mm, height_mm, safety_certificate, image_url, image_path, image_urls, datasheet_url, short_description, is_active, sort_order"
 
 async function fetchMotors(): Promise<MotorRow[]> {
   const supabase = createClient()
@@ -510,6 +514,7 @@ export type SpeedSensorRow = {
   connector_type: string | null
   waterproof: string | null
   image_url: string | null
+  image_urls: string[] | null
   short_description: string | null
   datasheet_url: string | null
   is_active: boolean
@@ -517,7 +522,7 @@ export type SpeedSensorRow = {
 }
 
 const SPEED_SENSOR_COLUMNS =
-  "id, model, name, motor_platform, mounting_position, cable_length_mm, connector_type, waterproof, image_url, short_description, datasheet_url, is_active, sort_order"
+  "id, model, name, motor_platform, mounting_position, cable_length_mm, connector_type, waterproof, image_url, image_urls, short_description, datasheet_url, is_active, sort_order"
 
 async function fetchSpeedSensors(): Promise<SpeedSensorRow[]> {
   const supabase = createClient()
@@ -546,6 +551,7 @@ export type PedalSensorRow = {
   connector_type: string | null
   waterproof: string | null
   image_url: string | null
+  image_urls: string[] | null
   datasheet_url: string | null
   short_description: string | null
   weight_kg: number | null
@@ -554,7 +560,7 @@ export type PedalSensorRow = {
 }
 
 const PEDAL_SENSOR_COLUMNS =
-  "id, model, name, motor_platform, mounting_position, cable_length_mm, connector_type, waterproof, image_url, datasheet_url, short_description, weight_kg, is_active, sort_order"
+  "id, model, name, motor_platform, mounting_position, cable_length_mm, connector_type, waterproof, image_url, image_urls, datasheet_url, short_description, weight_kg, is_active, sort_order"
 
 async function fetchPedalSensors(table: "cadence_sensors" | "torque_sensors"): Promise<PedalSensorRow[]> {
   const { data, error } = await createClient()
@@ -602,6 +608,7 @@ export type BikeComponentRow = {
   model: string
   short_description: string | null
   image_url: string | null
+  image_urls: string[] | null
   weight_kg: number | null
   /** Tooth count — populated for chainrings so later stages can reuse it. */
   teeth: number | null
@@ -613,7 +620,7 @@ async function fetchBikeComponents(): Promise<BikeComponentRow[]> {
   const supabase = createClient()
   const { data, error } = await supabase
     .from("bike_components")
-    .select("id, category, model, short_description, image_url, weight_kg, teeth, is_active, sort_order")
+    .select("id, category, model, short_description, image_url, image_urls, weight_kg, teeth, is_active, sort_order")
     .eq("is_active", true)
     .order("sort_order")
   if (error) throw error

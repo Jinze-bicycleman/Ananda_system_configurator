@@ -1,6 +1,7 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { useProjectsStore } from "@/lib/ananda-projects"
 import { Check, ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useAnandaStore, hasSellRegion, OTHER_MARKET } from "@/lib/ananda-store"
@@ -58,6 +59,42 @@ function SectionHeader({
 const inputClass =
   "mt-1.5 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 
+function ProjectNameField() {
+  const t = useT()
+  const activeId = useProjectsStore((state) => state.activeProjectId)
+  const storedName = useProjectsStore((state) => state.projects.find((p) => p.id === state.activeProjectId)?.name ?? "")
+  const renameProject = useProjectsStore((state) => state.renameProject)
+  const [draft, setDraft] = useState(storedName)
+
+  useEffect(() => {
+    setDraft(storedName)
+  }, [storedName, activeId])
+
+  if (!activeId) return null
+
+  return (
+    <div id="field-projectName" className="rounded-lg border border-border bg-card p-4">
+      <label htmlFor="project-name" className="text-sm font-semibold text-graphite">
+        {t("Project name")}
+      </label>
+      <input
+        id="project-name"
+        type="text"
+        value={draft}
+        maxLength={80}
+        placeholder={t("Enter a name for this project")}
+        onChange={(e) => {
+          setDraft(e.target.value)
+          if (e.target.value.trim()) renameProject(activeId, e.target.value)
+        }}
+        onBlur={() => setDraft(storedName)}
+        className="mt-1.5 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      />
+      <p className="mt-1.5 text-xs text-muted-foreground">{t("Shown on My Projects and in the final report.")}</p>
+    </div>
+  )
+}
+
 export function Step1ProjectContext() {
   const s = useAnandaStore()
   const t = useT()
@@ -82,6 +119,8 @@ export function Step1ProjectContext() {
         subtitle={t("Define the market and compliance target for the system configuration.")}
         className="mb-4"
       />
+
+      <ProjectNameField />
 
       <section
         id="field-sellRegion"
@@ -118,7 +157,7 @@ export function Step1ProjectContext() {
                   className={cn(
                     "min-h-12 rounded-md border px-3 py-2 text-left text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                     s.sellRegion === market
-                      ? "border-primary bg-primary/5 font-semibold text-primary ring-1 ring-primary"
+                      ? "border-primary bg-primary/15 font-semibold text-primary shadow-sm ring-1 ring-primary"
                       : "border-border bg-card text-graphite hover:border-primary/40 hover:bg-secondary/60",
                   )}
                 >
@@ -193,7 +232,7 @@ export function Step1ProjectContext() {
                   className={cn(
                     "rounded-md border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                     s.regulation === option.label
-                      ? "border-primary bg-primary/5 ring-1 ring-primary"
+                      ? "border-primary bg-primary/15 shadow-sm ring-1 ring-primary"
                       : "border-border hover:border-primary/40 hover:bg-secondary/60",
                   )}
                 >
