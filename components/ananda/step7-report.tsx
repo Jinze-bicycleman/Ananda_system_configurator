@@ -100,7 +100,8 @@ export function Step7Report() {
     torqueSensorSkipped,
     speedSensorSkipped,
     batterySkipped,
-    systemWeightKg,
+    isUsMarket,
+    electricBrake,
     isMid,
     cableRows,
     harnessSlots,
@@ -114,6 +115,7 @@ export function Step7Report() {
   const t = useT()
   const saveActive = useProjectsStore((state) => state.saveActive)
   const closeActive = useProjectsStore((state) => state.closeActive)
+  const referenceNumber = useProjectsStore((state) => state.projects.find((p) => p.id === state.activeProjectId)?.referenceNumber)
   const [saved, setSaved] = useState(false)
   const handleSave = () => {
     saveActive()
@@ -129,47 +131,18 @@ export function Step7Report() {
         subtitle={t("Complete system summary. Review all selections, then download the PDF report below.")}
       />
 
-      {/* ─── 3rd Party Supplier Components ─── */}
-      {thirdPartyItems.length > 0 && (
-        <div className="mb-5 border border-warning bg-warning/10 px-5 py-4">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-graphite">
-                {t("3rd Party Supplier Components")}
-              </p>
-              <ul className="mt-2 space-y-1">
-                {thirdPartyItems.map((item) => (
-                  <li key={item.key} className="text-sm text-graphite">
-                    <span className="font-semibold ">{t(item.label)}:</span>{" "}
-                    {item.summary || <span className="italic text-muted-foreground">{t("supplier name not provided")}</span>}
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                {t("Full technical documents and component samples are required for integration and compatibility testing. This introduces extra cost and delivery time; contact sales for details.")}
-              </p>
-            </div>
-          </div>
-        </div>
+      {referenceNumber && (
+        <p className="mb-4 text-right text-xs text-muted-foreground">
+          {t("Reference No.")}: <span className="font-semibold tabular-nums text-graphite">{referenceNumber}</span>
+        </p>
       )}
-
-      {/* ─── Risks & Assumptions ─── */}
-      <ReportSection title="Risks & Assumptions">
-        <p className="text-xs leading-relaxed text-muted-foreground mb-2">
-          {t("Configuration is compatible with the selected regulation based on rated power and speed limit inputs.")}
-        </p>
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          {t("Complete bicycle certification requires final vehicle testing and validation; this report is a planning estimate only.")}
-        </p>
-      </ReportSection>
 
       {/* ─── Project Context ─── */}
       <ReportSection title="Project Context">
         <Row label="Sell Market" value={sellRegionName(s) ?? "—"} />
         <Row label="Regulation" value={s.regulation ?? "—"} />
         <Row label="Speed Limit" value={s.speedLimitKmh ? `${s.speedLimitKmh} km/h` : "—"} />
-        <Row label="Rated Power" value={s.ratedPowerW ? `${s.ratedPowerW} W` : "—"} />
+        {!isUsMarket && <Row label="Rated Power" value={s.ratedPowerW ? `${s.ratedPowerW} W` : "—"} />}
         <Row label="Bike Category" value={s.bikeCategory ?? "—"} />
         <Row label="Wheel Size" value={s.wheelSize ?? "—"} />
         <Row label="Tyre Width" value={s.tyreWidth ?? "—"} />
@@ -180,8 +153,13 @@ export function Step7Report() {
       <ReportSection title="Drive System & Package">
         <Row label="Drive Type" value={s.driveType === "mid" ? "Mid-Drive" : s.driveType === "hub" ? "Hub Motor" : "—"} highlight />
         <Row label="Voltage Platform" value={s.voltagePlatform ? `${s.voltagePlatform}V` : "—"} highlight />
-        <Row label="Motor Package" value={motor ? motor.model : "—"} />
-        <Row label="Motor Power" value={motor?.rated_power_w ? `${motor.rated_power_w}W` : "—"} />
+      </ReportSection>
+
+      {/* ─── Motor Package ─── */}
+      <ReportSection title="Motor Package">
+        <Row label="Motor Model" value={motor ? motor.model : "—"} />
+        <Row label="Rated Power" value={motor?.rated_power_w ? `${motor.rated_power_w} W` : "—"} />
+        <Row label="Peak Power" value={motor?.peak_power_w ? `${motor.peak_power_w} W` : "—"} />
         <Row label="Motor Torque" value={motor?.torque_nm ? `${motor.torque_nm} Nm` : "—"} />
         {motor?.weight_kg && <Row label="Motor Weight" value={`${motor.weight_kg} kg`} />}
       </ReportSection>
@@ -316,26 +294,17 @@ export function Step7Report() {
       </ReportSection>
 
       {/* ─── Accessories ─── */}
-      {accessories.length > 0 && (
+      {(accessories.length > 0 || electricBrake) && (
         <ReportSection title="Accessories">
           {accessories.map((a) => (
             <Row key={a.id} label={t(a.category.toUpperCase())} value={a.name} />
           ))}
-        </ReportSection>
-      )}
-
-      {/* ─── System Weight Estimate ─── */}
-      {systemWeightKg > 0 && (
-        <ReportSection title="System Weight Estimate">
-          {motor?.weight_kg && <Row label="Motor" value={`${motor.weight_kg} kg`} />}
-          {battery?.weight_kg && <Row label="Battery" value={`${battery.weight_kg} kg`} />}
-          <div className="flex items-center justify-between pt-2 mt-2 border-t border-border">
-            <span className="text-xs font-semibold text-graphite">{t("Total (Motor + Battery)")}</span>
-            <span className="text-lg font-semibold tabular-nums text-primary">{systemWeightKg.toFixed(1)} kg</span>
-          </div>
-          <p className="text-xs leading-relaxed text-muted-foreground mt-2">
-            {t("Weight estimate includes motor and battery only. Accessories, sensors, and ancillary components are not included in this total.")}
-          </p>
+          {electricBrake && (
+            <>
+              <Row label="Electric Brake Brand" value={electricBrake.pending ? "Pending — to be completed later" : electricBrake.brand || "—"} />
+              <Row label="Electric Brake Model" value={electricBrake.pending ? "Pending — to be completed later" : electricBrake.model || "—"} />
+            </>
+          )}
         </ReportSection>
       )}
 
@@ -396,6 +365,41 @@ export function Step7Report() {
             <span className={cn("text-xs", ok ? "text-foreground" : "text-warning")}>{t(label)}</span>
           </div>
         ))}
+      </ReportSection>
+
+      {/* ─── 3rd Party Supplier Components ─── */}
+      {thirdPartyItems.length > 0 && (
+        <div className="mb-5 border border-warning bg-warning/10 px-5 py-4">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-graphite">
+                {t("3rd Party Supplier Components")}
+              </p>
+              <ul className="mt-2 space-y-1">
+                {thirdPartyItems.map((item) => (
+                  <li key={item.key} className="text-sm text-graphite">
+                    <span className="font-semibold ">{t(item.label)}:</span>{" "}
+                    {item.summary || <span className="italic text-muted-foreground">{t("supplier name not provided")}</span>}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                {t("Full technical documents and component samples are required for integration and compatibility testing. This introduces extra cost and delivery time; contact sales for details.")}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── Assumptions ─── */}
+      <ReportSection title="Assumptions">
+        <p className="text-xs leading-relaxed text-muted-foreground mb-2">
+          {t("Configuration is compatible with the selected regulation based on rated power and speed limit inputs.")}
+        </p>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {t("Complete bicycle certification requires final vehicle testing and validation; this report is a planning estimate only.")}
+        </p>
       </ReportSection>
 
       {/* Footer actions */}

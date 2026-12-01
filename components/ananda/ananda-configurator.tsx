@@ -35,6 +35,7 @@ export function AnandaConfigurator() {
   useEffect(() => { setOpen(Math.min(Math.max(state.currentStep - 1, 0), LAST_STEP_INDEX)) }, [state.currentStep])
   const activeProjectId = useProjectsStore((s) => s.activeProjectId)
   const activeProjectName = useProjectsStore((s) => s.projects.find((p) => p.id === s.activeProjectId)?.name ?? null)
+  const activeReferenceNumber = useProjectsStore((s) => s.projects.find((p) => p.id === s.activeProjectId)?.referenceNumber)
   const brandName = useProjectsStore((s) => s.brandName)
   const saveActive = useProjectsStore((s) => s.saveActive)
   const closeActive = useProjectsStore((s) => s.closeActive)
@@ -57,7 +58,7 @@ export function AnandaConfigurator() {
   const handleDownloadReport = async () => {
     setDownloadingReport(true)
     try {
-      await generateReportPdf(reportData, { projectName: activeProjectName ?? undefined, brandName })
+      await generateReportPdf(reportData, { projectName: activeProjectName ?? undefined, brandName, referenceNumber: activeReferenceNumber })
     } finally {
       setDownloadingReport(false)
     }

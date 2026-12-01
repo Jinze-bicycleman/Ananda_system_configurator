@@ -292,6 +292,17 @@ export const hasSellRegion = (state: Pick<AnandaConfig, "sellRegion" | "customSe
 export const sellRegionName = (state: Pick<AnandaConfig, "sellRegion" | "customSellRegion">) =>
   state.sellRegion === OTHER_MARKET && state.customSellRegion?.trim() ? state.customSellRegion.trim() : state.sellRegion
 
+/**
+ * True when the target market is the United States. The market list offers "North America"
+ * (whose Class 1/2/3 regulations are the US e-bike classes), and "Other" lets the user type
+ * "United States" / "USA" / "US" directly.
+ */
+export const isUnitedStatesMarket = (state: Pick<AnandaConfig, "sellRegion" | "customSellRegion">) => {
+  if (state.sellRegion === "North America") return true
+  const custom = state.sellRegion === OTHER_MARKET ? state.customSellRegion?.trim().toLowerCase().replace(/\./g, "") : ""
+  return custom === "us" || custom === "usa" || custom === "united states" || custom === "united states of america"
+}
+
 export const hasProjectContext = (state: AnandaConfig) => hasSellRegion(state) && Boolean(state.regulation)
 export const hasBikeCategory = (state: AnandaConfig) => Boolean(state.bikeCategory && state.wheelSize && state.tyreCircumferenceMm)
 export const hasDriveAndVoltage = (state: AnandaConfig) => Boolean(state.driveType && state.voltagePlatform)
