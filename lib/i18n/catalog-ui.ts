@@ -359,7 +359,7 @@ export const UI_SECTIONS: CatalogSection[] = [
       "Maximum theoretical grade": "最大理论坡度",
       "Sustained real-world climbing also depends on motor power and efficiency at operating speed, thermal limits, tyre traction, bicycle geometry and balance, road surface, rolling resistance, and wind and rider technique.": "持续的实际爬坡能力还取决于工作转速下的电机功率与效率、热限制、轮胎抓地力、自行车几何结构与平衡、路面状况、滚动阻力，以及风力和骑行技巧。",
       missing: "缺失",
-      "Climb severity": "爬坡难度",
+      "Climb performance (reference only)": "爬坡性能（仅供参考）",
       "You are here": "当前位置",
       "The current climb rates as {level} on the severity scale, at {grade} percent grade against a 0 to 30 percent and above scale.": "当前爬坡在难度等级中为“{level}”，坡度为 {grade}%（量程为 0 至 30% 及以上）。",
       "Climbing steepness illustration": "爬坡坡度示意图",

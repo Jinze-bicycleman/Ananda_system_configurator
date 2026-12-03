@@ -26,7 +26,7 @@ export function ClimbingSeverityScale({ gradePercent }: { gradePercent: number }
 
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="text-xs font-semibold text-muted-foreground">{t("Climb severity")}</p>
+      <p className="text-xs font-semibold text-muted-foreground">{t("Climb performance (reference only)")}</p>
 
       <div className="relative pt-6">
         <div
