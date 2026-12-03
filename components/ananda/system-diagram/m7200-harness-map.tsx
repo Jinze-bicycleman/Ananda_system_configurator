@@ -225,7 +225,7 @@ export function Series7000HarnessMap() {
         <Dialog open={fullOpen} onOpenChange={setFullOpen}>
           <DialogTrigger asChild>
             <button type="button" aria-label={`Open ${diagramTitle}`}
-              className="group relative mx-auto shrink-0 cursor-zoom-in overflow-hidden border border-border bg-white shadow-sm outline-offset-2 transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-green-800">
+              className="group relative mx-auto shrink-0 cursor-zoom-in overflow-hidden border border-border bg-white shadow-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-green-800">
               <HarnessDrawing fitWidthPx={THUMBNAIL_WIDTH_PX} thumbnail />
               <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-slate-900/80 px-2 py-1.5 text-xs font-medium text-white">
                 <Maximize2 className="size-3.5" aria-hidden="true" />
