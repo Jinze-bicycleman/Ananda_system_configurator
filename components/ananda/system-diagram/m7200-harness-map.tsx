@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type CSSProperties } from "react"
+import { useEffect, useState, type CSSProperties } from "react"
 import { Maximize2, MoveHorizontal, Scan, ZoomIn, ZoomOut } from "lucide-react"
 import { useProjectsStore } from "@/lib/ananda-projects"
 import { useAnandaStore } from "@/lib/ananda-store"
@@ -209,40 +209,27 @@ function FullSizeViewer() {
   )
 }
 
-const HOVER_OPEN_DELAY_MS = 250
 const THUMBNAIL_WIDTH_PX = 260
 
 export function Series7000HarnessMap() {
   const [fullOpen, setFullOpen] = useState(false)
-  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { motor } = useReportData()
   const diagramTitle = `${motor?.model ?? "7000 series"} system diagram`
-  const clearHoverTimer = () => {
-    if (hoverTimer.current) clearTimeout(hoverTimer.current)
-    hoverTimer.current = null
-  }
-  useEffect(() => clearHoverTimer, [])
   return (
     <section aria-label={diagramTitle} className="space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
+      <div className="flex flex-col items-center gap-4">
+        <div className="space-y-1 text-center">
           <h3 className="text-base font-semibold">{diagramTitle}</h3>
-          <p className="text-sm text-muted-foreground">Hover over the thumbnail (or tap it on a touch device) to open the full diagram, then select a length above any cable section to edit it. Cable specifications are saved separately from component selections.</p>
+          <p className="text-sm text-muted-foreground">Click the preview to open the full diagram, then select a length above any cable section to edit it. Cable specifications are saved separately from component selections.</p>
         </div>
         <Dialog open={fullOpen} onOpenChange={setFullOpen}>
           <DialogTrigger asChild>
             <button type="button" aria-label={`Open ${diagramTitle}`}
-              onPointerEnter={event => {
-                if (event.pointerType !== "mouse") return
-                clearHoverTimer()
-                hoverTimer.current = setTimeout(() => setFullOpen(true), HOVER_OPEN_DELAY_MS)
-              }}
-              onPointerLeave={clearHoverTimer}
-              className="group relative shrink-0 overflow-hidden border border-border bg-white shadow-sm outline-offset-2 transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-green-800">
+              className="group relative mx-auto shrink-0 cursor-zoom-in overflow-hidden border border-border bg-white shadow-sm outline-offset-2 transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-green-800">
               <HarnessDrawing fitWidthPx={THUMBNAIL_WIDTH_PX} thumbnail />
               <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-slate-900/80 px-2 py-1.5 text-xs font-medium text-white">
                 <Maximize2 className="size-3.5" aria-hidden="true" />
-                Hover or tap to enlarge
+                Click to enlarge
               </span>
             </button>
           </DialogTrigger>
