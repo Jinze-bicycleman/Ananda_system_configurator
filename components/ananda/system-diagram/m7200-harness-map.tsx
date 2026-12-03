@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type CSSProperties } from "react"
+import { useEffect, useState, type CSSProperties } from "react"
 import { Maximize2, MoveHorizontal, Scan, ZoomIn, ZoomOut } from "lucide-react"
 import { useProjectsStore } from "@/lib/ananda-projects"
 import { useAnandaStore } from "@/lib/ananda-store"
@@ -9,7 +9,6 @@ import { useBikeComponents, chargerVoltageLabel, chargerCurrentLabel, batteryVol
 import type { HarnessCableSection } from "@/lib/m7200-harness"
 import { HarnessSectionLengthEditor } from "./harness-section-length-editor"
 import { useBikeOverview } from "@/lib/bike-overview/use-bike-overview"
-import { CableEditor } from "../bike-overview/cable-editor"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
@@ -81,9 +80,10 @@ export function HarnessDrawing({ fitWidthPx, thumbnail = false }: { fitWidthPx?:
     hmiProtocolPreference: s.hmiProtocolPreference, voltagePlatform: s.voltagePlatform, lightSpecs: s.lightSpecs, bikeComponentSelections: s.bikeComponentSelections,
   })
   const { cables } = useBikeOverview()
-  const hmiCable = cables.find(c => c.key === "hmi")
+  const profileKeys: Record<string, string> = { hmi: "hmi", speedSensor: "sensor", power: "power" }
+  const profileCable = (sectionId: string) => cables.find(c => c.key === profileKeys[sectionId]) ?? null
   const length = (section: HarnessCableSection) => {
-    const label = section.lengthMm == null ? "Set length" : `${section.lengthMm} mm`
+    const label = `${section.lengthMm ?? section.defaultLengthMm} mm`
     if (thumbnail) return <span className="inline-flex min-h-[2cqw] items-center justify-center whitespace-nowrap rounded-[0.35cqw] border-[0.1cqw] border-green-700 bg-white px-[0.6cqw] font-semibold text-green-900">{label}</span>
     return (
       <Popover>
@@ -94,7 +94,7 @@ export function HarnessDrawing({ fitWidthPx, thumbnail = false }: { fitWidthPx?:
           </button>
         </PopoverTrigger>
         <PopoverContent align="center" collisionPadding={16} className="max-h-[80vh] w-[min(34rem,calc(100vw-2rem))] overflow-y-auto p-0">
-          {section.id === "hmi" && hmiCable ? <CableEditor cable={hmiCable} /> : <HarnessSectionLengthEditor section={section} />}
+          <HarnessSectionLengthEditor section={section} cable={profileCable(section.id)} />
         </PopoverContent>
       </Popover>
     )
@@ -209,40 +209,27 @@ function FullSizeViewer() {
   )
 }
 
-const HOVER_OPEN_DELAY_MS = 250
 const THUMBNAIL_WIDTH_PX = 260
 
 export function Series7000HarnessMap() {
   const [fullOpen, setFullOpen] = useState(false)
-  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { motor } = useReportData()
   const diagramTitle = `${motor?.model ?? "7000 series"} system diagram`
-  const clearHoverTimer = () => {
-    if (hoverTimer.current) clearTimeout(hoverTimer.current)
-    hoverTimer.current = null
-  }
-  useEffect(() => clearHoverTimer, [])
   return (
     <section aria-label={diagramTitle} className="space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
+      <div className="flex flex-col items-center gap-4">
+        <div className="space-y-1 text-center">
           <h3 className="text-base font-semibold">{diagramTitle}</h3>
-          <p className="text-sm text-muted-foreground">Hover over the thumbnail (or tap it on a touch device) to open the full diagram, then select a length above any cable section to edit it. Cable specifications are saved separately from component selections.</p>
+          <p className="text-sm text-muted-foreground">Click the preview to open the full diagram, then select a length above any cable section to edit it. Cable specifications are saved separately from component selections.</p>
         </div>
         <Dialog open={fullOpen} onOpenChange={setFullOpen}>
           <DialogTrigger asChild>
             <button type="button" aria-label={`Open ${diagramTitle}`}
-              onPointerEnter={event => {
-                if (event.pointerType !== "mouse") return
-                clearHoverTimer()
-                hoverTimer.current = setTimeout(() => setFullOpen(true), HOVER_OPEN_DELAY_MS)
-              }}
-              onPointerLeave={clearHoverTimer}
-              className="group relative shrink-0 overflow-hidden border border-border bg-white shadow-sm outline-offset-2 transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-green-800">
+              className="group relative mx-auto shrink-0 cursor-zoom-in overflow-hidden border border-border bg-white shadow-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-green-800">
               <HarnessDrawing fitWidthPx={THUMBNAIL_WIDTH_PX} thumbnail />
               <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-slate-900/80 px-2 py-1.5 text-xs font-medium text-white">
                 <Maximize2 className="size-3.5" aria-hidden="true" />
-                Hover or tap to enlarge
+                Click to enlarge
               </span>
             </button>
           </DialogTrigger>
