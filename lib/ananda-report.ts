@@ -170,7 +170,7 @@ export function useReportData(config?: AnandaConfig) {
     scopeOfSupplyItems.push({ label: "Lighting", value: detailValue("lighting", s.lightingBrand, s.lightingModel) || pendingLabel })
     for (const a of accessories.filter((x) => x.category === "lights")) scopeOfSupplyItems.push({ label: "Lighting option", value: a.name })
   }
-  for (const a of accessories.filter((x) => x.category !== "lights")) {
+  for (const a of accessories.filter((x) => x.category !== "lights" && (x.category !== "throttle" || s.throttleStatus === "equipped"))) {
     const details = a.category === "throttle" ? detailValue("throttle", s.throttleBrand, s.throttleModel) : ""
     scopeOfSupplyItems.push({ label: a.category.toUpperCase(), value: details ? `${a.name} (${details})` : a.name })
   }
@@ -193,7 +193,7 @@ export function useReportData(config?: AnandaConfig) {
   if (s.bluetoothApp === "third_party") {
     salesConsultationItems.push("Connectivity: 3rd-party app integration — may incur additional cost; consult sales.")
   }
-  if (s.accessoryIds.some((id) => id === "ACC-TH01" || id === "ACC-THO")) {
+  if (s.throttleStatus === "equipped" && s.accessoryIds.some((id) => id === "ACC-TH01" || id === "ACC-THO")) {
     salesConsultationItems.push("Throttle: requires a physical sample for system integration testing.")
   }
   const pendingAccessoryLabels: Record<AccessoryDetailKey, string> = { lighting: "Lighting", throttle: "Throttle", electricBrakes: "Electric brakes" }

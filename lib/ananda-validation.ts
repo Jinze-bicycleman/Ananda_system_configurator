@@ -85,7 +85,12 @@ export function getIncompleteItems(stepIndex: number, s: AnandaConfig): Incomple
         })
       }
       if (accessoryDetailState(s, "throttle") === "incomplete") {
-        items.push({ message: "Enter the throttle brand and model, or choose Skip / Complete Later.", targetId: "accessory-throttle" })
+        items.push({
+          message: s.throttleStatus === "equipped"
+            ? "Select a throttle and enter its brand and model, or choose Skip / Complete Later."
+            : "Select whether the bike is equipped with a throttle.",
+          targetId: "accessory-throttle",
+        })
       }
       if (accessoryDetailState(s, "electricBrakes") === "incomplete") {
         items.push({

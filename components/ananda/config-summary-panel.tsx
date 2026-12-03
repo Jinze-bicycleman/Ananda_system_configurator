@@ -23,7 +23,7 @@ export function ConfigSummaryPanel() {
   const display = displays.find((d) => d.id === s.displayId) ?? null
   const charger = CHARGERS.find((c) => c.id === s.chargerId) ?? null
   const chargingPort = CHARGING_PORTS.find((p) => p.id === s.chargingPortId) ?? null
-  const accessories = aAccessories.filter((a) => s.accessoryIds.includes(a.id) && (a.category !== "lights" || s.lightingStatus === "equipped"))
+  const accessories = aAccessories.filter((a) => s.accessoryIds.includes(a.id) && (a.category !== "lights" || s.lightingStatus === "equipped") && (a.category !== "throttle" || s.throttleStatus === "equipped"))
   const accessoryCount = accessories.length + (s.electricBrakesStatus === "equipped" ? 1 : 0)
   const pendingAccessoryCount = ACCESSORY_DETAIL_KEYS.filter((key) => accessoryDetailState(s, key) === "pending").length
 
