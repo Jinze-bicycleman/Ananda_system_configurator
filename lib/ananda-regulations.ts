@@ -8,9 +8,9 @@ export const regulationsByMarket: Record<string, RegulationOption[]> = {
     { id: 'speed-pedelec', label: 'Speed pedelec / L1e-B', speedLimitKmh: 45, ratedPowerW: null, note: 'Requires separate vehicle type approval in most markets.' },
   ],
   'North America': [
-    { id: 'class-1', label: 'Class 1', speedLimitKmh: 32, ratedPowerW: 750, note: 'Pedal assist only; limits vary by state or province.' },
-    { id: 'class-2', label: 'Class 2', speedLimitKmh: 32, ratedPowerW: 750, note: 'Throttle-enabled class; confirm local access rules.' },
-    { id: 'class-3', label: 'Class 3', speedLimitKmh: 45, ratedPowerW: 750, note: 'Speed-pedelec-style class with local restrictions.' },
+    { id: 'class-1', label: 'Class 1', speedLimitKmh: 32, ratedPowerW: null, note: 'Pedal assist only; limits vary by state or province.' },
+    { id: 'class-2', label: 'Class 2', speedLimitKmh: 32, ratedPowerW: null, note: 'Throttle-enabled class; confirm local access rules.' },
+    { id: 'class-3', label: 'Class 3', speedLimitKmh: 45, ratedPowerW: null, note: 'Speed-pedelec-style class with local restrictions.' },
     { id: 'na-other', label: 'Other', speedLimitKmh: null, ratedPowerW: null, note: 'Enter the applicable speed and rated-power limits manually.' },
   ],
   'United Kingdom': [{ id: 'uk-epac', label: 'UK EPAC', speedLimitKmh: 25, ratedPowerW: 250, note: 'UK electrically assisted pedal cycle limits.' }],

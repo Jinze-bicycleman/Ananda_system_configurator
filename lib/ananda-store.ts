@@ -66,6 +66,7 @@ export interface AnandaConfig {
   lightSpecs: Record<string, { voltageV: number | null; currentA: number | null; powerW: number | null }>
   throttleStartMode: "zero_start" | "speed_gate" | null
   throttleSpeedGateKmh: number | null
+  throttleStatus: InstallStatus | null
   throttleBrand: string
   throttleModel: string
   lightingStatus: InstallStatus | null
@@ -153,7 +154,7 @@ const defaultState: AnandaConfig = {
   drivetrainSystemKind: null, hubGearUpRatio: null, hubGearDownRatio: null, gvwKg: null,
   climbingRiderWeightKg: 75, climbingAssistanceModeKey: "eco", climbingPedalEffortKey: "normal",
   accessoryIds: [], lightSpecs: {}, throttleStartMode: null, throttleSpeedGateKmh: 15,
-  throttleBrand: "", throttleModel: "",
+  throttleStatus: null, throttleBrand: "", throttleModel: "",
   lightingStatus: null, lightingBrand: "", lightingModel: "",
   electricBrakesStatus: null, electricBrakesBrand: "", electricBrakesModel: "",
   pendingAccessoryDetails: [], customAccessories: [],
@@ -163,7 +164,7 @@ const defaultState: AnandaConfig = {
   currentStep: 1, hasStarted: false,
 }
 
-const PERSIST_VERSION = 4
+const PERSIST_VERSION = 5
 
 // Version 2 removed the "Recommended Solutions" stage (and the product-target
 // inputs that fed it), so stored step numbers shift down by one past stage 2.
@@ -200,6 +201,13 @@ function migratePersisted(persisted: unknown, fromVersion: number): Partial<Anan
     const ids = Array.isArray(input.accessoryIds) ? (input.accessoryIds as string[]) : []
     if (input.lightingStatus == null && ids.some((id) => id === "ACC-FL" || id === "ACC-RL" || id === "ACC-AMB")) {
       input.lightingStatus = "equipped"
+    }
+  }
+  if (fromVersion < 5) {
+    // Throttle now has an explicit installation status as well.
+    const ids = Array.isArray(input.accessoryIds) ? (input.accessoryIds as string[]) : []
+    if (input.throttleStatus == null && ids.some((id) => id === "ACC-TH01" || id === "ACC-THO")) {
+      input.throttleStatus = "equipped"
     }
   }
   const known = new Set(Object.keys(defaultState))
@@ -385,7 +393,7 @@ export type AccessoryDetailState = "complete" | "pending" | "incomplete" | "not_
 
 type AccessoryDetailInput = Pick<
   AnandaConfig,
-  | "accessoryIds" | "pendingAccessoryDetails" | "throttleBrand" | "throttleModel"
+  | "accessoryIds" | "pendingAccessoryDetails" | "throttleStatus" | "throttleBrand" | "throttleModel"
   | "lightingStatus" | "lightingBrand" | "lightingModel"
   | "electricBrakesStatus" | "electricBrakesBrand" | "electricBrakesModel"
 >
@@ -398,9 +406,13 @@ type AccessoryDetailInput = Pick<
 export function accessoryDetailState(state: AccessoryDetailInput, key: AccessoryDetailKey): AccessoryDetailState {
   const filled = (brand: string, model: string) => brand.trim().length > 0 && model.trim().length > 0
   if (key === "throttle") {
-    if (!state.accessoryIds.some((id) => THROTTLE_ACCESSORY_IDS.includes(id))) return "not_selected"
     if (state.pendingAccessoryDetails.includes(key)) return "pending"
-    return filled(state.throttleBrand, state.throttleModel) ? "complete" : "incomplete"
+    if (state.throttleStatus === "not_equipped") return "not_equipped"
+    if (state.throttleStatus === "equipped") {
+      const selected = state.accessoryIds.some((id) => THROTTLE_ACCESSORY_IDS.includes(id))
+      return selected && filled(state.throttleBrand, state.throttleModel) ? "complete" : "incomplete"
+    }
+    return "incomplete"
   }
   const status = key === "lighting" ? state.lightingStatus : state.electricBrakesStatus
   const brand = key === "lighting" ? state.lightingBrand : state.electricBrakesBrand

@@ -239,8 +239,10 @@ export function Step1ProjectContext() {
                   <span className="block text-base font-semibold text-graphite">{t(option.label)}</span>
                   <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">{t(option.note)}</span>
                   <span className="mt-3 block text-sm font-medium tabular-nums text-primary">
-                    {option.speedLimitKmh ? `${option.speedLimitKmh} km/h` : t("Manual speed")} ·{" "}
-                    {option.ratedPowerW ? `${option.ratedPowerW} W` : t("Manual power")}
+                    {option.speedLimitKmh ? `${option.speedLimitKmh} km/h` : t("Manual speed")}
+                    {s.sellRegion === "North America" && option.id !== "na-other"
+                      ? null
+                      : ` · ${option.ratedPowerW ? `${option.ratedPowerW} W` : t("Manual power")}`}
                   </span>
                 </button>
               ))}

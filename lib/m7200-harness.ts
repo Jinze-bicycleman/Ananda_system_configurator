@@ -2,10 +2,8 @@ import type { AnandaConfig } from "./ananda-store"
 import { aAccessories } from "./ananda-data"
 import { cableValue, HMI_CONNECTION } from "./cable-connections"
 
-const SERIES_7000_MODELS = new Set(["M7100", "M7200", "M7600"])
-
 export const supportsSeries7000Harness = (s: Pick<AnandaConfig, "driveType">, motor: { model: string } | null) =>
-  s.driveType === "mid" && motor != null && SERIES_7000_MODELS.has(motor.model.trim().toUpperCase())
+  s.driveType === "mid" && motor != null
 
 export interface HarnessSlot {
   id: string

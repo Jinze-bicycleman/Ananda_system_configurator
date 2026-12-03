@@ -470,7 +470,21 @@ export function Step5Accessories() {
                 </span>
               </SectionLabel>
 
-              <div className="product-option-grid">
+              {cat.id === "throttle" && (
+                <EquippedStatusChoice
+                  value={s.throttleStatus}
+                  onChange={(status) => {
+                    s.setField("throttleStatus", status)
+                    if (status === "not_equipped") {
+                      s.setField("accessoryIds", s.accessoryIds.filter((id) => !THROTTLE_ACCESSORY_IDS.includes(id)))
+                      s.setField("pendingAccessoryDetails", s.pendingAccessoryDetails.filter((k) => k !== "throttle"))
+                    }
+                  }}
+                />
+              )}
+
+              {(cat.id !== "throttle" || s.throttleStatus === "equipped") && (
+              <div className={cn("product-option-grid", cat.id === "throttle" && "mt-4")}>
                 {items.map((acc) => {
                   const selected = s.accessoryIds.includes(acc.id)
                   return (
@@ -533,7 +547,8 @@ export function Step5Accessories() {
                   )
                 })}
               </div>
-              {cat.id === "throttle" && s.accessoryIds.some((id) => THROTTLE_ACCESSORY_IDS.includes(id)) && (
+              )}
+              {cat.id === "throttle" && s.throttleStatus === "equipped" && s.accessoryIds.some((id) => THROTTLE_ACCESSORY_IDS.includes(id)) && (
                 <BrandModelFields
                   detailKey="throttle"
                   brand={s.throttleBrand}

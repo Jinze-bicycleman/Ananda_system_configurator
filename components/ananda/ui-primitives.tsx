@@ -17,12 +17,12 @@ export function ChooseOverlay({ className }: { className?: string }) {
     <span
       aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-primary/10 opacity-0 transition-opacity duration-200",
+        "pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-primary/30 opacity-0 transition-opacity duration-200",
         "group-hover/choose:opacity-100 group-has-[button:hover]/choose:opacity-0",
         className,
       )}
     >
-      <span className="relative text-xl font-semibold tracking-wide text-primary/60">{t("choose")}</span>
+      <span className="relative font-[family-name:var(--font-chakra-petch)] text-xl font-semibold uppercase tracking-widest text-primary/60">{t("select")}</span>
     </span>
   )
 }
