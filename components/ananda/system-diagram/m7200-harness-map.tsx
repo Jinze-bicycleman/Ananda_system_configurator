@@ -9,7 +9,6 @@ import { useBikeComponents, chargerVoltageLabel, chargerCurrentLabel, batteryVol
 import type { HarnessCableSection } from "@/lib/m7200-harness"
 import { HarnessSectionLengthEditor } from "./harness-section-length-editor"
 import { useBikeOverview } from "@/lib/bike-overview/use-bike-overview"
-import { CableEditor } from "../bike-overview/cable-editor"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
@@ -81,9 +80,10 @@ export function HarnessDrawing({ fitWidthPx, thumbnail = false }: { fitWidthPx?:
     hmiProtocolPreference: s.hmiProtocolPreference, voltagePlatform: s.voltagePlatform, lightSpecs: s.lightSpecs, bikeComponentSelections: s.bikeComponentSelections,
   })
   const { cables } = useBikeOverview()
-  const hmiCable = cables.find(c => c.key === "hmi")
+  const profileKeys: Record<string, string> = { hmi: "hmi", speedSensor: "sensor", power: "power" }
+  const profileCable = (sectionId: string) => cables.find(c => c.key === profileKeys[sectionId]) ?? null
   const length = (section: HarnessCableSection) => {
-    const label = section.lengthMm == null ? "Set length" : `${section.lengthMm} mm`
+    const label = `${section.lengthMm ?? section.defaultLengthMm} mm`
     if (thumbnail) return <span className="inline-flex min-h-[2cqw] items-center justify-center whitespace-nowrap rounded-[0.35cqw] border-[0.1cqw] border-green-700 bg-white px-[0.6cqw] font-semibold text-green-900">{label}</span>
     return (
       <Popover>
@@ -94,7 +94,7 @@ export function HarnessDrawing({ fitWidthPx, thumbnail = false }: { fitWidthPx?:
           </button>
         </PopoverTrigger>
         <PopoverContent align="center" collisionPadding={16} className="max-h-[80vh] w-[min(34rem,calc(100vw-2rem))] overflow-y-auto p-0">
-          {section.id === "hmi" && hmiCable ? <CableEditor cable={hmiCable} /> : <HarnessSectionLengthEditor section={section} />}
+          <HarnessSectionLengthEditor section={section} cable={profileCable(section.id)} />
         </PopoverContent>
       </Popover>
     )

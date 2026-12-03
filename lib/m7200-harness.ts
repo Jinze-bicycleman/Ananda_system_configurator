@@ -63,11 +63,11 @@ export function harnessLengthLabel(slot: HarnessSlot): string | null {
 
 /** Independent section specifications, editable even before a component is chosen. */
 export const HARNESS_SECTION_DEFINITIONS = [
-  { id: "hmi", label: "P2 HMI / light / brake cable", connection: HMI_CONNECTION, x: 3420, y: 235 },
-  { id: "rearLight", label: "P4 Rear light cable", connection: "P4 Rear light harness → Motor unit", x: 3340, y: 1655 },
-  { id: "speedSensor", label: "P5 Speed sensor cable", connection: "Speed sensor → Motor unit", x: 3235, y: 2995 },
-  { id: "controls", label: "P3 Throttle / gear / IoT cable", connection: "P3 Control harness → Motor unit", x: 3370, y: 4300 },
-  { id: "power", label: "P1 Battery harness cable", connection: "Battery cage → Motor unit", x: 3345, y: 6650 },
+  { id: "hmi", label: "P2 HMI / light / brake cable", connection: HMI_CONNECTION, defaultLengthMm: 1000, x: 3420, y: 235 },
+  { id: "rearLight", label: "P4 Rear light cable", connection: "P4 Rear light harness → Motor unit", defaultLengthMm: 1000, x: 3340, y: 1655 },
+  { id: "speedSensor", label: "P5 Speed sensor cable", connection: "Speed sensor → Motor unit", defaultLengthMm: 700, x: 3235, y: 2995 },
+  { id: "controls", label: "P3 Throttle / gear / IoT cable", connection: "P3 Control harness → Motor unit", defaultLengthMm: 1000, x: 3370, y: 4300 },
+  { id: "power", label: "P1 Battery harness cable", connection: "Battery cage → Motor unit", defaultLengthMm: 300, x: 3345, y: 6650 },
 ] as const
 
 export interface HarnessCableSection {
@@ -76,6 +76,8 @@ export interface HarnessCableSection {
   connection: string
   x: number
   y: number
+  /** Content-manager default for this section; 1000 mm where the catalog publishes none. */
+  defaultLengthMm: number
   lengthMm: number | null
   catalogLengthMm: number | null
 }
@@ -85,6 +87,6 @@ export function resolveHarnessCableSections(s: AnandaConfig, slots: HarnessSlot[
     const saved = cableValue(s.cableLengths, section.connection)
     const sensor = slots.find(slot => slot.id === "speedSensor")
     const catalogLengthMm = section.id === "speedSensor" && sensor?.model ? sensor.catalogLengthMm ?? null : null
-    return { ...section, lengthMm: saved == null ? catalogLengthMm : Math.round(saved * 1000), catalogLengthMm }
+    return { ...section, lengthMm: saved == null ? catalogLengthMm ?? section.defaultLengthMm : Math.round(saved * 1000), catalogLengthMm }
   })
 }
