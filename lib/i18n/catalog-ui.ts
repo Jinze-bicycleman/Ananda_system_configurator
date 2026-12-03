@@ -121,6 +121,7 @@ export const UI_SECTIONS: CatalogSection[] = [
       "{count} images": "{count} 张图片",
       "Full Specification": "完整规格",
   "choose": "选择",
+ "select": "选择",
       "Detailed technical specification for {title}.": "{title} 的详细技术规格。",
       "No detailed specification has been published for this product yet.": "该产品暂未发布详细规格。",
       "Open datasheet": "打开数据手册",

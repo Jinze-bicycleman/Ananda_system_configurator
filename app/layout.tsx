@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { Inter, JetBrains_Mono } from 'next/font/google'
+import { Inter, JetBrains_Mono, Chakra_Petch } from 'next/font/google'
 import { SpeedInsights } from '@vercel/speed-insights/next'
 import './globals.css'
 import { I18nProvider } from '@/lib/i18n/provider'
@@ -15,6 +15,13 @@ const inter = Inter({
 const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
   variable: '--font-jetbrains-mono',
+  display: 'swap',
+})
+
+const chakraPetch = Chakra_Petch({
+  subsets: ['latin'],
+  weight: ['500', '600'],
+  variable: '--font-chakra-petch',
   display: 'swap',
 })
 
@@ -38,7 +45,7 @@ export default async function RootLayout({
   const [locale, overrides] = await Promise.all([getServerLocale(), getTranslationOverrides()])
 
   return (
-    <html lang={HTML_LANG[locale]} className={`bg-background ${inter.variable} ${jetbrainsMono.variable}`}>
+    <html lang={HTML_LANG[locale]} className={`bg-background ${inter.variable} ${jetbrainsMono.variable} ${chakraPetch.variable}`}>
       <body className="font-sans antialiased min-h-screen">
         <ResizeObserverGuard />
         <I18nProvider initialLocale={locale} overrides={overrides}>
