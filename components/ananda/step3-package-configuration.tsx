@@ -368,10 +368,10 @@ function ConfigRow({
       style={order != null ? { order } : undefined}
       className={cn("mb-8 rounded-lg border bg-card p-4 sm:p-5", emphasize ? "border-primary/40" : "border-border")}
     >
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+      <div className="-mx-4 -mt-4 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-t-[7px] bg-gradient-to-r from-primary to-primary/60 px-4 py-3 sm:-mx-5 sm:-mt-5 sm:px-5">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <SectionLabel>{label}</SectionLabel>
-          {emphasize && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{t("Core component")}</span>}
+          <h3 className="text-lg font-bold tracking-tight text-primary-foreground sm:text-xl">{label}</h3>
+          {emphasize && <span className="rounded-full bg-primary-foreground/20 px-2 py-0.5 text-xs font-semibold text-primary-foreground">{t("Core component")}</span>}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {isThirdParty && <StatusBadge variant="not-required" label={t("3rd Party Supplier")} />}
@@ -383,7 +383,7 @@ function ConfigRow({
             aria-expanded={expanded}
             aria-controls={`config-${itemKey}-panel`}
             aria-label={`${expanded ? t("Collapse") : t("Expand")} ${label}`}
-            className="flex items-center justify-center rounded-md border border-border p-1.5 text-muted-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="flex items-center justify-center rounded-md border border-primary-foreground/50 bg-primary-foreground/10 p-1.5 text-primary-foreground transition-colors hover:bg-primary-foreground/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-foreground"
           >
             <ChevronDown className={cn("h-4 w-4 transition-transform", expanded && "rotate-180")} aria-hidden="true" />
           </button>
@@ -581,9 +581,9 @@ function DrivePositionSection({ order }: { order: number }) {
   ]
   return (
     <section id="config-hubDrivePosition" style={{ order }} className="mb-8 rounded-lg border border-primary/40 bg-card p-4 sm:p-5">
-      <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-border pb-3">
-        <SectionLabel>{t("Drive Position")}</SectionLabel>
-        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{t("Required")}</span>
+      <div className="-mx-4 -mt-4 mb-4 flex flex-wrap items-center gap-2 rounded-t-[7px] bg-gradient-to-r from-primary to-primary/60 px-4 py-3 sm:-mx-5 sm:-mt-5 sm:px-5">
+        <h3 className="text-lg font-bold tracking-tight text-primary-foreground sm:text-xl">{t("Drive Position")}</h3>
+        <span className="rounded-full bg-primary-foreground/20 px-2 py-0.5 text-xs font-semibold text-primary-foreground">{t("Required")}</span>
       </div>
       <div role="radiogroup" aria-label={t("Hub motor drive position")} className="grid gap-3 sm:grid-cols-2">
         {options.map((option) => {
@@ -621,8 +621,8 @@ function IntegratedTorqueSensorNotice({ order }: { order: number }) {
   const t = useT()
   return (
     <section id="config-torqueSensorId" style={{ order }} className="mb-8 rounded-lg border border-border bg-card p-4 sm:p-5">
-      <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-border pb-3">
-        <SectionLabel>{t("Torque Sensor")}</SectionLabel>
+      <div className="-mx-4 -mt-4 mb-4 flex flex-wrap items-center gap-2 rounded-t-[7px] bg-gradient-to-r from-primary to-primary/60 px-4 py-3 sm:-mx-5 sm:-mt-5 sm:px-5">
+        <h3 className="text-lg font-bold tracking-tight text-primary-foreground sm:text-xl">{t("Torque Sensor")}</h3>
         <StatusBadge variant="not-required" label={t("Integrated")} />
       </div>
       <p className="flex items-start gap-2 text-sm text-muted-foreground">
