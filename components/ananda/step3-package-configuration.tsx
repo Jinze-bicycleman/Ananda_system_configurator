@@ -662,28 +662,38 @@ export function Step3PackageConfiguration() {
   const compatibleChargers = chargersForVoltage(s.voltagePlatform)
   const { components: bikeComponents, isLoading: bikeComponentsLoading } = useBikeComponents()
 
-  // Only filter the HMI list when at least one display actually declares the
-  // *other* protocol — with every current display supporting both CAN and
-  // UART, the toggle stays a no-op until protocol-exclusive models exist.
+  const selectedMotor = compatibleMotors.find((m) => m.id === s.motorId) ?? null
+
+  // Protocols the selected motor supports (e.g. "CAN" or "CAN/UART"). When the
+  // motor supports exactly one, the HMI must match it and the toggle is hidden.
+  const motorProtocols = (["can", "uart"] as const).filter((p) =>
+    (selectedMotor?.communication_protocol ?? "").toLowerCase().includes(p),
+  )
+  const forcedProtocol = motorProtocols.length === 1 ? motorProtocols[0] : null
+  const activeProtocol = forcedProtocol ?? s.hmiProtocolPreference
+
+  useEffect(() => {
+    if (forcedProtocol && s.hmiProtocolPreference !== forcedProtocol) s.setField("hmiProtocolPreference", forcedProtocol)
+  }, [forcedProtocol, s.hmiProtocolPreference, s])
+
   const protocolFilteredDisplays = displays.filter((d) => {
     const protocol = (d.communication_protocol ?? "").toLowerCase()
     if (!protocol) return true
-    return protocol.includes(s.hmiProtocolPreference)
+    return protocol.includes(activeProtocol)
   })
 
   // Displays store every protocol they support (e.g. "UART/CAN"); the card
   // should only mention the protocol the user picked above.
-  const selectedProtocolLabel = s.hmiProtocolPreference === "can" ? t("CAN Bus") : "UART"
+  const selectedProtocolLabel = activeProtocol === "can" ? t("CAN Bus") : "UART"
   const protocolForSelection = (raw: string | null): string | null => {
     if (!raw) return null
     const supportsSelected = raw
       .toLowerCase()
       .split(/[\/,&+]|\band\b/)
-      .some((token) => token.trim().replace(/\s*bus$/, "") === s.hmiProtocolPreference)
+      .some((token) => token.trim().replace(/\s*bus$/, "") === activeProtocol)
     return supportsSelected ? selectedProtocolLabel : raw
   }
 
-  const selectedMotor = compatibleMotors.find((m) => m.id === s.motorId) ?? null
   const selectedController = compatibleControllers.find((c) => c.id === s.controllerId) ?? null
   const selectedDisplay = displays.find((d) => d.id === s.displayId) ?? null
   const selectedBattery = compatibleBatteries.find((b) => b.id === s.batteryId) ?? null
@@ -873,6 +883,7 @@ export function Step3PackageConfiguration() {
           )
         }
       >
+        {!forcedProtocol && (
         <div className="mb-4 flex items-center gap-3 border border-border bg-surface px-3 py-2">
           <Radio className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
           <span className="text-xs font-semibold text-graphite">{t("Communication protocol")}</span>
@@ -894,6 +905,7 @@ export function Step3PackageConfiguration() {
             ))}
           </div>
         </div>
+        )}
         <div className="product-option-grid">
           {protocolFilteredDisplays.map((d: HmiDisplayRow) => (
             <OptionCard
