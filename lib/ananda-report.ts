@@ -6,7 +6,7 @@
 // consumes the exact same shape so the downloaded file can never drift from
 // what the user reviewed on screen.
 
-import { useAnandaStore, hasThirdPartySupplier, thirdPartyModelOf, sellRegionName, isUnitedStatesMarket, showsChargerSection, CHARGING_PORT_ENABLED, accessoryDetailState, ACCESSORY_DETAIL_KEYS, type AnandaConfig, type PackageItemKey, type AccessoryDetailKey } from "@/lib/ananda-store"
+import { useAnandaStore, hasThirdPartySupplier, thirdPartyModelOf, sellRegionName, isUnitedStatesMarket, showsChargerSection, CHARGING_PORT_ENABLED, accessoryDetailState, ACCESSORY_DETAIL_KEYS, LIGHT_ACCESSORY_IDS, type AnandaConfig, type PackageItemKey, type AccessoryDetailKey } from "@/lib/ananda-store"
 import { aAccessories, cablePresets } from "@/lib/ananda-data"
 import { useMotors, useControllers, useDisplays, useBatteries, useMotorAssistModes, useSpeedSensors, useBikeComponents, batteryDischargeLabel, batteryNormalDischargeLabel, batteryCapacityAhLabel, batteryEnergyWhLabel, CHARGERS, CHARGING_PORTS } from "@/lib/ananda-packages"
 import { cableValue } from "./cable-connections"
@@ -244,6 +244,18 @@ export function useReportData(config?: AnandaConfig) {
           drivePosition: s.driveType === "hub" ? s.hubDrivePosition : null,
         })
       : null
+  const lights: LightReportRow[] = LIGHT_ACCESSORY_IDS.map((id) => {
+    const equipped = s.lightStatuses[id] === "equipped"
+    const spec = s.lightSpecs[id]
+    return {
+      id,
+      name: aAccessories.find((a) => a.id === id)?.name ?? id,
+      equipped,
+      product: brandModel(spec?.brand ?? "", spec?.model ?? ""),
+      voltageV: spec?.voltageV ?? null,
+      powerW: spec?.powerW ?? null,
+    }
+  })
   const climbing = {
     result: climbingResult,
     riderWeightKg: s.climbingRiderWeightKg,
@@ -273,10 +285,26 @@ export function useReportData(config?: AnandaConfig) {
     harnessSections,
     thirdPartyItems,
     climbing,
+    lights,
     scopeOfSupplyItems,
     salesConsultationItems,
     spiderOffsetMm,
   }
+}
+
+export interface LightReportRow {
+  id: string
+  name: string
+  equipped: boolean
+  product: string
+  voltageV: number | null
+  powerW: number | null
+}
+
+export function lightReportValue(l: LightReportRow) {
+  if (!l.equipped) return "Not equipped"
+  const electrical = [l.voltageV != null ? `${l.voltageV} V` : "", l.powerW != null ? `${l.powerW} W` : ""].filter(Boolean).join(", ")
+  return ["Equipped", electrical, l.product].filter(Boolean).join(" · ")
 }
 
 export type ReportData = ReturnType<typeof useReportData>
@@ -474,10 +502,14 @@ export async function generateReportPdf(data: ReportData, meta: ReportMeta = {})
     if (CHARGING_PORT_ENABLED) pkgRow("chargingPortId", chargingPort ? chargingPort.model : "—")
   }
 
+  // ─── Lighting ───
+  sectionTitle("Lighting")
+  for (const l of data.lights) row(l.name, lightReportValue(l))
+
   // ─── Accessories ───
-  if (accessories.length > 0 || electricBrake) {
+  if (accessories.some((a) => a.category !== "lights") || electricBrake) {
     sectionTitle("Accessories")
-    for (const a of accessories) row(a.category.toUpperCase(), a.name)
+    for (const a of accessories.filter((x) => x.category !== "lights")) row(a.category.toUpperCase(), a.name)
     if (electricBrake) {
       row("Electric Brake Brand", electricBrake.pending ? PENDING_DETAIL_LABEL : electricBrake.brand || "—")
       row("Electric Brake Model", electricBrake.pending ? PENDING_DETAIL_LABEL : electricBrake.model || "—")

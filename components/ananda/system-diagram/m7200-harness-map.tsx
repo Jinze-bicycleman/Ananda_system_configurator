@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, type CSSProperties } from "react"
-import { Check, Maximize2, MoveHorizontal, Scan, ZoomIn, ZoomOut } from "lucide-react"
+import { Check, Download, Maximize2, MoveHorizontal, Scan, ZoomIn, ZoomOut } from "lucide-react"
 import { useProjectsStore } from "@/lib/ananda-projects"
 import { useAnandaStore } from "@/lib/ananda-store"
 import { useReportData } from "@/lib/ananda-report"
@@ -157,6 +157,45 @@ export function HarnessDrawing({ fitWidthPx, thumbnail = false }: { fitWidthPx?:
   )
 }
 
+export function DiagramPdfButton({ className }: { className?: string }) {
+  const s = useAnandaStore()
+  const projectName = useProjectsStore(state => state.projects.find(project => project.id === state.activeProjectId)?.name)
+  const brandName = useProjectsStore(state => state.brandName)
+  const { harnessSlots, harnessSections, motor, display, battery, charger, chargingPort, controller, speedSensorModel, scopeOfSupplyItems, isMid, accessories } = useReportData()
+  const { components: bikeComponents } = useBikeComponents()
+  const [busy, setBusy] = useState(false)
+
+  const download = async () => {
+    setBusy(true)
+    try {
+      const { generateDiagramPdf } = await import("@/lib/ananda-diagram-pdf")
+      const components = componentSummary({
+        motor, display, battery, charger, chargingPort, controller, speedSensorModel, scopeOfSupplyItems, isMid, accessories, bikeComponents,
+        hmiProtocolPreference: s.hmiProtocolPreference, voltagePlatform: s.voltagePlatform, lightSpecs: s.lightSpecs, bikeComponentSelections: s.bikeComponentSelections,
+      })
+      const ratedPower = s.ratedPowerW ?? motor?.rated_power_w
+      const safeName = (projectName ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+      await generateDiagramPdf({
+        title: `${motor?.model ?? "7000 series"} system diagram`,
+        fileName: safeName ? `ananda-${safeName}-system-diagram.pdf` : "ananda-system-diagram.pdf",
+        slots: harnessSlots.map(slot => ({ x: slot.x, y: slot.y, width: slot.width, model: slot.model })),
+        sections: harnessSections.map(section => ({ x: section.x, y: section.y, label: section.label, lengthMm: section.lengthMm ?? section.defaultLengthMm })),
+        specs: [["Project", projectName ?? ""], ["Brand", brandName ?? ""], ["Motor", motor?.model ?? ""], ["Bike", s.bikeCategory ?? ""], ["Market", s.customSellRegion || s.sellRegion || ""], ["Voltage", s.voltagePlatform ? `${s.voltagePlatform} V` : ""], ["Rated power", ratedPower ? `${ratedPower} W` : ""], ["Wheel", s.wheelSize ?? ""]],
+        components,
+      })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Button type="button" variant="outline" size="lg" className={className} disabled={busy} onClick={download}>
+      <Download className="size-5" aria-hidden="true" />
+      {busy ? "Preparing PDF..." : "Download PDF"}
+    </Button>
+  )
+}
+
 const MIN_SCALE = 0.25
 const MAX_SCALE = 3
 const ZOOM_STEP = 1.25
@@ -236,6 +275,7 @@ export function Series7000HarnessMap() {
           <DialogContent showCloseButton={false} className="top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 p-0 sm:max-w-none">
             <div className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border px-4 pr-16">
               <DialogTitle className="text-base font-semibold">{diagramTitle}</DialogTitle>
+              <DiagramPdfButton className="ml-auto h-11 gap-2 px-5 text-base font-semibold" />
               <DialogClose asChild>
                 <Button type="button" size="lg" className="h-11 gap-2 bg-green-700 px-6 text-base font-bold text-white hover:bg-green-800">
                   <Check className="size-5" aria-hidden="true" />
@@ -247,6 +287,7 @@ export function Series7000HarnessMap() {
             <FullSizeViewer />
           </DialogContent>
         </Dialog>
+        <DiagramPdfButton className="gap-2" />
       </div>
     </section>
   )

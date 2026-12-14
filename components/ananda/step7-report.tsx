@@ -1,7 +1,7 @@
 "use client"
 
 import { harnessLengthLabel } from "@/lib/m7200-harness"
-import { useReportData, PACKAGE_ITEM_LABELS, thirdPartyValue } from "@/lib/ananda-report"
+import { useReportData, lightReportValue, PACKAGE_ITEM_LABELS, thirdPartyValue } from "@/lib/ananda-report"
 import { hasThirdPartySupplier, thirdPartyModelOf, sellRegionName, showsChargerSection, CHARGING_PORT_ENABLED, type PackageItemKey } from "@/lib/ananda-store"
 import { batteryDischargeLabel, batteryNormalDischargeLabel, batteryCapacityAhLabel, batteryEnergyWhLabel } from "@/lib/ananda-packages"
 import { StepHeader } from "./ui-primitives"
@@ -97,6 +97,7 @@ export function Step7Report() {
     chargingPort,
     speedSensorModel,
     accessories,
+    lights,
     torqueSensorSkipped,
     speedSensorSkipped,
     batterySkipped,
@@ -294,9 +295,15 @@ export function Step7Report() {
       </ReportSection>
 
       {/* ─── Accessories ─── */}
-      {(accessories.length > 0 || electricBrake) && (
+      <ReportSection title="Lighting">
+        {lights.map((l) => (
+          <Row key={l.id} label={l.name} value={lightReportValue(l)} highlight={l.equipped} />
+        ))}
+      </ReportSection>
+
+      {(accessories.some((a) => a.category !== "lights") || electricBrake) && (
         <ReportSection title="Accessories">
-          {accessories.map((a) => (
+          {accessories.filter((a) => a.category !== "lights").map((a) => (
             <Row key={a.id} label={t(a.category.toUpperCase())} value={a.name} />
           ))}
           {electricBrake && (
