@@ -170,10 +170,9 @@ export function ClimbingAbilityPanel({
                 </span>
               </button>
               {activeMode?.mode_key === m.mode_key && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-1/2 top-full h-0 w-0 -translate-x-1/2 border-x-[9px] border-t-[10px] border-x-transparent border-t-primary"
-                />
+                <span className="flex w-full items-center justify-center bg-primary px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-primary-foreground">
+                  {t("Selected")}
+                </span>
               )}
               </div>
             ))}
