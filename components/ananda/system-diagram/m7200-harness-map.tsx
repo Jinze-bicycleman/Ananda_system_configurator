@@ -191,7 +191,7 @@ export function DiagramPdfButton({ className }: { className?: string }) {
   return (
     <Button type="button" variant="outline" size="lg" className={className} disabled={busy} onClick={download}>
       <Download className="size-5" aria-hidden="true" />
-      {busy ? "Preparing PDF..." : "Download PDF"}
+      {busy ? "Preparing system diagram PDF..." : "Download system diagram PDF"}
     </Button>
   )
 }
