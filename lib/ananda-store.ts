@@ -165,10 +165,12 @@ const defaultState: AnandaConfig = {
   selectedChainringTeeth: null,
   drivetrainSystemKind: null, hubGearUpRatio: null, hubGearDownRatio: null, gvwKg: null,
   climbingRiderWeightKg: 75, climbingAssistanceModeKey: "eco", climbingPedalEffortKey: "normal",
-  accessoryIds: [], lightSpecs: {}, lightStatuses: {}, throttleStartMode: null, throttleSpeedGateKmh: 15,
-  throttleStatus: null, throttleBrand: "", throttleModel: "",
-  lightingStatus: null, lightingBrand: "", lightingModel: "",
-  electricBrakesStatus: null, electricBrakesBrand: "", electricBrakesModel: "",
+  accessoryIds: ["ACC-FL", "ACC-RL"], lightSpecs: {},
+  lightStatuses: { "ACC-FL": "equipped", "ACC-RL": "equipped", "ACC-AMB": "not_equipped" },
+  throttleStartMode: null, throttleSpeedGateKmh: 15,
+  throttleStatus: "not_equipped", throttleBrand: "", throttleModel: "",
+  lightingStatus: "equipped", lightingBrand: "", lightingModel: "",
+  electricBrakesStatus: "not_equipped", electricBrakesBrand: "", electricBrakesModel: "",
   pendingAccessoryDetails: [], customAccessories: [],
   bluetoothApp: "ananda_app", bluetoothThirdPartyAcknowledged: false,
   cableLengths: {}, cableLengthModes: {}, extensionCableLengths: {}, connectorSourcing: null, connectorCustomAcknowledged: false,
@@ -176,7 +178,7 @@ const defaultState: AnandaConfig = {
   currentStep: 1, hasStarted: false,
 }
 
-const PERSIST_VERSION = 6
+const PERSIST_VERSION = 7
 
 // Version 2 removed the "Recommended Solutions" stage (and the product-target
 // inputs that fed it), so stored step numbers shift down by one past stage 2.
@@ -230,6 +232,18 @@ function migratePersisted(persisted: unknown, fromVersion: number): Partial<Anan
         LIGHT_ACCESSORY_IDS.map((id) => [id, input.lightingStatus === "equipped" && ids.includes(id) ? "equipped" : "not_equipped"]),
       )
     }
+  }
+  if (fromVersion < 7) {
+    // Front/rear lights are equipped by default; other accessories are not.
+    const statuses = (input.lightStatuses ?? {}) as Record<string, string>
+    if (Object.keys(statuses).length === 0) {
+      input.lightStatuses = defaultState.lightStatuses
+      input.lightingStatus = "equipped"
+      const ids = Array.isArray(input.accessoryIds) ? (input.accessoryIds as string[]) : []
+      input.accessoryIds = Array.from(new Set([...ids, "ACC-FL", "ACC-RL"]))
+    }
+    if (input.throttleStatus == null) input.throttleStatus = "not_equipped"
+    if (input.electricBrakesStatus == null) input.electricBrakesStatus = "not_equipped"
   }
   const known = new Set(Object.keys(defaultState))
   return Object.fromEntries(Object.entries(input).filter(([key]) => known.has(key))) as Partial<AnandaConfig>

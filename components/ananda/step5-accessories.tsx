@@ -140,6 +140,7 @@ function LightSpecFields({ accessoryId }: { accessoryId: string }) {
   const s = useAnandaStore()
   const t = useT()
   const spec = s.lightSpecs[accessoryId] ?? { voltageV: null, currentA: null, powerW: null }
+  const [skipped, setSkipped] = useState(false)
   return (
     <div className="mt-3 space-y-3">
       <div className="grid grid-cols-2 gap-3">
@@ -163,10 +164,19 @@ function LightSpecFields({ accessoryId }: { accessoryId: string }) {
         ))}
       </div>
       <div className="border border-dashed border-border bg-card p-3">
-        <p className="mb-2 text-xs font-semibold text-foreground">
-          {t("Brand & model")} <span className="font-normal text-muted-foreground">({t("optional — can be skipped")})</span>
-        </p>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-foreground">
+            {t("Brand & model")} <span className="font-normal text-muted-foreground">({t("optional — can be skipped")})</span>
+          </p>
+          <button
+            type="button"
+            onClick={() => setSkipped(!skipped)}
+            className="border border-border px-2.5 py-1 text-xs font-semibold text-muted-foreground transition-colors hover:border-primary/40"
+          >
+            {skipped ? t("Add brand & model") : t("Skip")}
+          </button>
+        </div>
+        {!skipped && <div className="mt-2 grid gap-2 sm:grid-cols-2">
           <label className="text-xs font-semibold text-muted-foreground">
             {t("Brand")}
             <input
@@ -183,7 +193,7 @@ function LightSpecFields({ accessoryId }: { accessoryId: string }) {
               className="mt-1 w-full border border-border px-2 py-1.5 text-sm font-normal text-foreground focus:border-primary focus:outline-none"
             />
           </label>
-        </div>
+        </div>}
       </div>
     </div>
   )
