@@ -424,6 +424,7 @@ export const UI_SECTIONS: CatalogSection[] = [
       "System Overview": "系统概览",
       "Review the component placement on the bike and define the cables. Confirm your cable configuration to view the system diagram.": "查看部件在自行车上的布局并定义线缆。确认线缆配置后即可查看系统图。",
       "System Diagram Overview": "系统图概览",
+      "System Diagram Overview & Cable Length Configuration": "系统图概览与线缆长度配置",
       "Define your cable lengths to match your frame layout, then confirm to view the system diagram.": "请根据车架布局设置线缆长度，然后确认以查看系统图。",
       "Cable Length Configuration": "线缆长度配置",
       "Edit cable lengths to match your frame layout. These values carry through to the final configuration report.": "请根据车架布局编辑线缆长度。这些数值将带入最终配置报告。",
