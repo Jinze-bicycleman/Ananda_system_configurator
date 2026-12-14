@@ -152,7 +152,7 @@ export function ClimbingAbilityPanel({
                   m.mode_key === "turbo" && "bg-[rgba(232,160,0,0.96)]",
                   m.mode_key === "boost" && "bg-[rgba(238,39,0,0.93)]",
                   activeMode?.mode_key === m.mode_key
-                    ? "border-primary text-primary"
+                    ? "rounded-b-none border-primary text-primary"
                     : "border-border text-graphite hover:border-primary/40",
                 )}
               >
@@ -170,7 +170,7 @@ export function ClimbingAbilityPanel({
                 </span>
               </button>
               {activeMode?.mode_key === m.mode_key && (
-                <span className="flex w-full items-center justify-center bg-primary px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-primary-foreground">
+                <span className="flex w-full items-center justify-center rounded-b-md border border-t-0 border-primary bg-primary px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-primary-foreground">
                   {t("Selected")}
                 </span>
               )}
