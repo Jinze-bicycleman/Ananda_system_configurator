@@ -5,6 +5,7 @@ import { useReportData, lightReportValue, PACKAGE_ITEM_LABELS, thirdPartyValue }
 import { hasThirdPartySupplier, thirdPartyModelOf, sellRegionName, showsChargerSection, CHARGING_PORT_ENABLED, type PackageItemKey } from "@/lib/ananda-store"
 import { batteryDischargeLabel, batteryNormalDischargeLabel, batteryCapacityAhLabel, batteryEnergyWhLabel } from "@/lib/ananda-packages"
 import { StepHeader } from "./ui-primitives"
+import { DiagramPdfButton } from "./system-diagram/m7200-harness-map"
 import { useState } from "react"
 import { useProjectsStore } from "@/lib/ananda-projects"
 import { AlertTriangle, Check, CheckCircle2, FolderOpen, Save } from "lucide-react"
@@ -411,6 +412,7 @@ export function Step7Report() {
 
       {/* Footer actions */}
       <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
+        <DiagramPdfButton className="h-auto gap-2 rounded-none border-primary px-4 py-2 text-xs font-semibold text-primary hover:bg-primary hover:text-primary-foreground [&_svg]:size-3.5" />
         <button
           type="button"
           onClick={closeActive}
