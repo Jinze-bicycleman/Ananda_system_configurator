@@ -166,9 +166,12 @@ export function useReportData(config?: AnandaConfig) {
     accessoryDetailState(s, key) === "pending" ? pendingLabel : brandModel(brand, model)
 
   // Lighting: product info is only relevant once the bike is marked as equipped.
-  if (s.lightingStatus === "equipped") {
-    scopeOfSupplyItems.push({ label: "Lighting", value: detailValue("lighting", s.lightingBrand, s.lightingModel) || pendingLabel })
-    for (const a of accessories.filter((x) => x.category === "lights")) scopeOfSupplyItems.push({ label: "Lighting option", value: a.name })
+  for (const a of accessories.filter((x) => x.category === "lights")) {
+    const spec = s.lightSpecs[a.id]
+    const electrical = [spec?.voltageV != null ? `${spec.voltageV} V` : "", spec?.powerW != null ? `${spec.powerW} W` : ""].filter(Boolean).join(", ")
+    const product = brandModel(spec?.brand ?? "", spec?.model ?? "")
+    const detail = [product, electrical].filter(Boolean).join(" · ")
+    scopeOfSupplyItems.push({ label: "Lighting option", value: detail ? `${a.name} (${detail})` : a.name })
   }
   for (const a of accessories.filter((x) => x.category !== "lights" && (x.category !== "throttle" || s.throttleStatus === "equipped"))) {
     const details = a.category === "throttle" ? detailValue("throttle", s.throttleBrand, s.throttleModel) : ""
