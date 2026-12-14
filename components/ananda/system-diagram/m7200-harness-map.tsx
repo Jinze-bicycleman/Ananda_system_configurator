@@ -233,7 +233,7 @@ export function Series7000HarnessMap() {
               </span>
             </button>
           </DialogTrigger>
-          <DialogContent className="top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 p-0 sm:max-w-none">
+          <DialogContent showCloseButton={false} className="top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 p-0 sm:max-w-none">
             <div className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border px-4 pr-16">
               <DialogTitle className="text-base font-semibold">{diagramTitle}</DialogTitle>
               <DialogClose asChild>
