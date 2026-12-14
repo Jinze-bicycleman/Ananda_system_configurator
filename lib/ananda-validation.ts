@@ -78,9 +78,9 @@ export function getIncompleteItems(stepIndex: number, s: AnandaConfig): Incomple
     case 4: {
       if (accessoryDetailState(s, "lighting") === "incomplete") {
         items.push({
-          message: s.lightingStatus === "equipped"
-            ? "Enter the lighting brand and model, or choose Skip / Complete Later."
-            : "Select whether the bike is equipped with lighting.",
+          message: Object.values(s.lightStatuses).includes("equipped")
+            ? "Enter the voltage and power for each equipped light."
+            : "Choose Equipped or Not Equipped for the front, rear and ambient lights.",
           targetId: "accessory-lighting",
         })
       }

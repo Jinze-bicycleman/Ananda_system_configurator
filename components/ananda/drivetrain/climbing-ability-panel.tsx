@@ -136,8 +136,9 @@ export function ClimbingAbilityPanel({
         {modesLoading ? (
           <div className="h-9 w-full animate-pulse bg-muted" />
         ) : (
-          <div className="choice-group grid grid-cols-2 sm:grid-cols-5" role="group" aria-label={t("Assistance mode")}>
+          <div className="choice-group grid grid-cols-2 sm:grid-cols-5 mb-3" role="group" aria-label={t("Assistance mode")}>
             {modes.map((m) => (
+              <div key={m.mode_key} className="relative flex min-w-0 flex-col">
               <button
                 key={m.mode_key}
                 type="button"
@@ -151,7 +152,7 @@ export function ClimbingAbilityPanel({
                   m.mode_key === "turbo" && "bg-[rgba(232,160,0,0.96)]",
                   m.mode_key === "boost" && "bg-[rgba(238,39,0,0.93)]",
                   activeMode?.mode_key === m.mode_key
-                    ? "border-primary text-primary"
+                    ? "rounded-b-none border-primary text-primary"
                     : "border-border text-graphite hover:border-primary/40",
                 )}
               >
@@ -168,6 +169,12 @@ export function ClimbingAbilityPanel({
                   {m.assistance_multiplier.toFixed(1)}×
                 </span>
               </button>
+              {activeMode?.mode_key === m.mode_key && (
+                <span className="flex w-full items-center justify-center rounded-b-md border border-t-0 border-primary bg-primary px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-primary-foreground">
+                  {t("Selected")}
+                </span>
+              )}
+              </div>
             ))}
           </div>
         )}
@@ -241,19 +248,35 @@ export function ClimbingAbilityPanel({
             </div>
           ) : (
           <div className="grid grid-cols-2 gap-4 border-y border-border py-4 sm:grid-cols-4">
-            <CalcSummaryStat label={t("Rider contribution")} value={pedalPreset.torqueNm} unit="Nm" />
+            <CalcSummaryStat
+              label={t("Rider contribution")}
+              value={pedalPreset.torqueNm}
+              unit="Nm"
+              formula={t("Preset by pedalling effort")}
+              tip={t("The crank torque the rider is assumed to apply, taken from the selected pedalling effort preset.")}
+            />
             <CalcSummaryStat
               label={t("Motor-assist torque")}
               value={Math.round(result.assistance.motorTorqueDeliveredNm * 10) / 10}
               unit="Nm"
+              formula={t("Rider torque × assist multiplier")}
+              tip={t("Motor torque = rider contribution × the assistance mode multiplier, limited to the motor's maximum torque.")}
             />
             <CalcSummaryStat
               label={t("Total wheel torque")}
               value={Math.round(result.totalWheelTorqueNm * 10) / 10}
               unit="Nm"
               highlight
+              formula={t("(Rider + motor) × gear ratio × efficiency")}
+              tip={t("Combined crank torque multiplied by the lowest climbing gear ratio and drivetrain efficiency gives the torque at the wheel.")}
             />
-            <CalcSummaryStat label={t("System weight")} value={systemWeightKg} unit="kg" />
+            <CalcSummaryStat
+              label={t("System weight")}
+              value={systemWeightKg}
+              unit="kg"
+              formula={t("Rider weight + bike weight")}
+              tip={t("Rider weight from the slider plus the default bike weight; used to compute the maximum climbable grade.")}
+            />
           </div>
           )}
 
@@ -334,11 +357,15 @@ function CalcSummaryStat({
   value,
   unit,
   highlight,
+  formula,
+  tip,
 }: {
   label: string
   value: number
   unit: string
   highlight?: boolean
+  formula?: string
+  tip?: string
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
@@ -351,6 +378,19 @@ function CalcSummaryStat({
       >
         {value} <span className="text-sm font-semibold">{unit}</span>
       </span>
+      {formula && (
+        <span className="flex items-start gap-1 text-[11px] leading-snug text-muted-foreground">
+          <span className="min-w-0 text-pretty">{formula}</span>
+          {tip && (
+            <Tooltip>
+              <TooltipTrigger aria-label={`${label}: ${tip}`} className="mt-px flex-shrink-0">
+                <Info className="h-3 w-3" />
+              </TooltipTrigger>
+              <TooltipContent className="max-w-xs text-xs">{tip}</TooltipContent>
+            </Tooltip>
+          )}
+        </span>
+      )}
     </div>
   )
 }

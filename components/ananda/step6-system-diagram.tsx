@@ -481,7 +481,7 @@ export function Step6SystemDiagram() {
       <div>
         <StepHeader
           step={6}
-          title={t("System Overview")}
+          title={t("System Diagram Overview & Cable Length Configuration")}
           subtitle={t("Review the system diagram and select a cable length on the diagram to edit it.")}
         />
 
@@ -497,7 +497,7 @@ export function Step6SystemDiagram() {
       <div>
         <StepHeader
           step={6}
-          title={t("System Overview")}
+          title={t("System Diagram Overview & Cable Length Configuration")}
           subtitle={t("Review the component placement on the bike and define the cables. Confirm your cable configuration to view the system diagram.")}
         />
 
@@ -516,7 +516,7 @@ export function Step6SystemDiagram() {
     <div>
       <StepHeader
         step={6}
-        title={t("System Diagram Overview")}
+        title={t("System Diagram Overview & Cable Length Configuration")}
         subtitle={t("Define your cable lengths to match your frame layout, then confirm to view the system diagram.")}
       />
 

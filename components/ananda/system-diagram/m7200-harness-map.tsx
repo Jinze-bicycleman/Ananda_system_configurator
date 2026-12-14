@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, type CSSProperties } from "react"
-import { Maximize2, MoveHorizontal, Scan, ZoomIn, ZoomOut } from "lucide-react"
+import { Check, Download, Maximize2, MoveHorizontal, Scan, ZoomIn, ZoomOut } from "lucide-react"
 import { useProjectsStore } from "@/lib/ananda-projects"
 import { useAnandaStore } from "@/lib/ananda-store"
 import { useReportData } from "@/lib/ananda-report"
@@ -10,7 +10,7 @@ import type { HarnessCableSection } from "@/lib/m7200-harness"
 import { HarnessSectionLengthEditor } from "./harness-section-length-editor"
 import { useBikeOverview } from "@/lib/bike-overview/use-bike-overview"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 
 const position = (x: number, y: number, width: number): CSSProperties => ({
@@ -157,6 +157,45 @@ export function HarnessDrawing({ fitWidthPx, thumbnail = false }: { fitWidthPx?:
   )
 }
 
+export function DiagramPdfButton({ className }: { className?: string }) {
+  const s = useAnandaStore()
+  const projectName = useProjectsStore(state => state.projects.find(project => project.id === state.activeProjectId)?.name)
+  const brandName = useProjectsStore(state => state.brandName)
+  const { harnessSlots, harnessSections, motor, display, battery, charger, chargingPort, controller, speedSensorModel, scopeOfSupplyItems, isMid, accessories } = useReportData()
+  const { components: bikeComponents } = useBikeComponents()
+  const [busy, setBusy] = useState(false)
+
+  const download = async () => {
+    setBusy(true)
+    try {
+      const { generateDiagramPdf } = await import("@/lib/ananda-diagram-pdf")
+      const components = componentSummary({
+        motor, display, battery, charger, chargingPort, controller, speedSensorModel, scopeOfSupplyItems, isMid, accessories, bikeComponents,
+        hmiProtocolPreference: s.hmiProtocolPreference, voltagePlatform: s.voltagePlatform, lightSpecs: s.lightSpecs, bikeComponentSelections: s.bikeComponentSelections,
+      })
+      const ratedPower = s.ratedPowerW ?? motor?.rated_power_w
+      const safeName = (projectName ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+      await generateDiagramPdf({
+        title: `${motor?.model ?? "7000 series"} system diagram`,
+        fileName: safeName ? `ananda-${safeName}-system-diagram.pdf` : "ananda-system-diagram.pdf",
+        slots: harnessSlots.map(slot => ({ x: slot.x, y: slot.y, width: slot.width, model: slot.model })),
+        sections: harnessSections.map(section => ({ x: section.x, y: section.y, label: section.label, lengthMm: section.lengthMm ?? section.defaultLengthMm })),
+        specs: [["Project", projectName ?? ""], ["Brand", brandName ?? ""], ["Motor", motor?.model ?? ""], ["Bike", s.bikeCategory ?? ""], ["Market", s.customSellRegion || s.sellRegion || ""], ["Voltage", s.voltagePlatform ? `${s.voltagePlatform} V` : ""], ["Rated power", ratedPower ? `${ratedPower} W` : ""], ["Wheel", s.wheelSize ?? ""]],
+        components,
+      })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Button type="button" variant="outline" size="lg" className={className} disabled={busy} onClick={download}>
+      <Download className="size-5" aria-hidden="true" />
+      {busy ? "Preparing system diagram PDF..." : "Download system diagram PDF"}
+    </Button>
+  )
+}
+
 const MIN_SCALE = 0.25
 const MAX_SCALE = 3
 const ZOOM_STEP = 1.25
@@ -167,7 +206,7 @@ const SHEET_RATIO = 6468 / 7288
 function FullSizeViewer() {
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
-  const [scale, setScale] = useState<number | null>(null)
+  const [scale, setScale] = useState<number | null>(1)
 
   useEffect(() => {
     if (!viewport) return
@@ -209,7 +248,7 @@ function FullSizeViewer() {
   )
 }
 
-const THUMBNAIL_WIDTH_PX = 260
+const THUMBNAIL_WIDTH_PX = 338
 
 export function Series7000HarnessMap() {
   const [fullOpen, setFullOpen] = useState(false)
@@ -227,20 +266,28 @@ export function Series7000HarnessMap() {
             <button type="button" aria-label={`Open ${diagramTitle}`}
               className="group relative mx-auto shrink-0 cursor-zoom-in overflow-hidden border border-border bg-white shadow-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-green-800">
               <HarnessDrawing fitWidthPx={THUMBNAIL_WIDTH_PX} thumbnail />
-              <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-slate-900/80 px-2 py-1.5 text-xs font-medium text-white">
-                <Maximize2 className="size-3.5" aria-hidden="true" />
-                Click to enlarge
+              <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-green-900/75 p-4 text-center text-base font-bold text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                <Maximize2 className="size-6" aria-hidden="true" />
+                Click to check in full size
               </span>
             </button>
           </DialogTrigger>
-          <DialogContent className="top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 p-0 sm:max-w-none">
-            <div className="flex h-14 shrink-0 items-center border-b border-border px-4 pr-14">
+          <DialogContent showCloseButton={false} className="top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 p-0 sm:max-w-none">
+            <div className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border px-4 pr-16">
               <DialogTitle className="text-base font-semibold">{diagramTitle}</DialogTitle>
+              <DiagramPdfButton className="ml-auto h-11 gap-2 px-5 text-base font-semibold" />
+              <DialogClose asChild>
+                <Button type="button" size="lg" className="h-11 gap-2 bg-green-700 px-6 text-base font-bold text-white hover:bg-green-800">
+                  <Check className="size-5" aria-hidden="true" />
+                  Complete and close
+                </Button>
+              </DialogClose>
               <DialogDescription className="sr-only">Full size view of the system diagram. Select a cable length to edit it.</DialogDescription>
             </div>
             <FullSizeViewer />
           </DialogContent>
         </Dialog>
+        <DiagramPdfButton className="gap-2" />
       </div>
     </section>
   )

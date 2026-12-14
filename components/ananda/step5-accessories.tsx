@@ -140,27 +140,61 @@ function LightSpecFields({ accessoryId }: { accessoryId: string }) {
   const s = useAnandaStore()
   const t = useT()
   const spec = s.lightSpecs[accessoryId] ?? { voltageV: null, currentA: null, powerW: null }
+  const [skipped, setSkipped] = useState(false)
   return (
-    <div className="mt-2 grid grid-cols-3 gap-2 border-t border-dashed border-border pt-2" onClick={(e) => e.stopPropagation()}>
-      {(
-        [
-          { key: "voltageV" as const, label: t("Voltage (V)") },
-          { key: "currentA" as const, label: t("Current (A)") },
-          { key: "powerW" as const, label: t("Power (W)") },
-        ]
-      ).map((f) => (
-        <label key={f.key} className="text-xs font-semibold text-muted-foreground">
-          {f.label}
-          <input
-            type="number"
-            step="0.1"
-            value={spec[f.key] ?? ""}
-            onChange={(e) => s.setLightSpec(accessoryId, { [f.key]: e.target.value ? Number(e.target.value) : null })}
-            onClick={(e) => e.stopPropagation()}
-            className="mt-1 w-full border border-border px-1.5 py-1 text-xs text-foreground focus:outline-none focus:border-primary"
-          />
-        </label>
-      ))}
+    <div className="mt-3 space-y-3">
+      <div className="grid grid-cols-2 gap-3">
+        {(
+          [
+            { key: "voltageV" as const, label: t("Voltage (V)") },
+            { key: "powerW" as const, label: t("Power (W)") },
+          ]
+        ).map((f) => (
+          <label key={f.key} className="text-xs font-semibold text-muted-foreground">
+            {f.label} <span className="text-destructive">*</span>
+            <input
+              type="number"
+              step="0.1"
+              min="0"
+              value={spec[f.key] ?? ""}
+              onChange={(e) => s.setLightSpec(accessoryId, { [f.key]: e.target.value ? Number(e.target.value) : null })}
+              className="mt-1 w-full border border-border bg-card px-2 py-1.5 text-sm font-normal text-foreground focus:border-primary focus:outline-none"
+            />
+          </label>
+        ))}
+      </div>
+      <div className="border border-dashed border-border bg-card p-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-foreground">
+            {t("Brand & model")} <span className="font-normal text-muted-foreground">({t("optional — can be skipped")})</span>
+          </p>
+          <button
+            type="button"
+            onClick={() => setSkipped(!skipped)}
+            className="border border-border px-2.5 py-1 text-xs font-semibold text-muted-foreground transition-colors hover:border-primary/40"
+          >
+            {skipped ? t("Add brand & model") : t("Skip")}
+          </button>
+        </div>
+        {!skipped && <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <label className="text-xs font-semibold text-muted-foreground">
+            {t("Brand")}
+            <input
+              value={spec.brand ?? ""}
+              onChange={(e) => s.setLightSpec(accessoryId, { brand: e.target.value })}
+              className="mt-1 w-full border border-border px-2 py-1.5 text-sm font-normal text-foreground focus:border-primary focus:outline-none"
+            />
+          </label>
+          <label className="text-xs font-semibold text-muted-foreground">
+            {t("Model")}
+            <input
+              value={spec.model ?? ""}
+              onChange={(e) => s.setLightSpec(accessoryId, { model: e.target.value })}
+              className="mt-1 w-full border border-border px-2 py-1.5 text-sm font-normal text-foreground focus:border-primary focus:outline-none"
+            />
+          </label>
+        </div>}
+      </div>
     </div>
   )
 }
@@ -266,12 +300,18 @@ function LightingStatusSection() {
   const s = useAnandaStore()
   const t = useT()
 
-  const choose = (status: InstallStatus) => {
-    s.setField("lightingStatus", status)
-    if (status === "not_equipped") {
-      s.setField("accessoryIds", s.accessoryIds.filter((id) => !LIGHT_ACCESSORY_IDS.includes(id)))
-      s.setField("pendingAccessoryDetails", s.pendingAccessoryDetails.filter((k) => k !== "lighting"))
-    }
+  const lights = aAccessories.filter((a) => a.category === "lights")
+
+  const choose = (id: string, status: InstallStatus) => {
+    const statuses = { ...s.lightStatuses, [id]: status }
+    s.setField("lightStatuses", statuses)
+    const others = s.accessoryIds.filter((x) => x !== id)
+    s.setField("accessoryIds", status === "equipped" ? [...others, id] : others)
+    const answers = LIGHT_ACCESSORY_IDS.map((x) => statuses[x])
+    s.setField(
+      "lightingStatus",
+      answers.includes("equipped") ? "equipped" : answers.every(Boolean) ? "not_equipped" : null,
+    )
   }
 
   return (
@@ -282,16 +322,26 @@ function LightingStatusSection() {
           {t("Lighting")}
         </span>
       </SectionLabel>
-      <EquippedStatusChoice value={s.lightingStatus} onChange={choose} />
-      {s.lightingStatus === "equipped" && (
-        <BrandModelFields
-          detailKey="lighting"
-          brand={s.lightingBrand}
-          model={s.lightingModel}
-          onBrand={(v) => s.setField("lightingBrand", v)}
-          onModel={(v) => s.setField("lightingModel", v)}
-        />
-      )}
+      <div className="space-y-3">
+        {lights.map((light) => {
+          const status = s.lightStatuses[light.id] ?? null
+          return (
+            <div
+              key={light.id}
+              className={cn("border p-3", status === "equipped" ? "border-primary/50 bg-primary/5" : "border-border")}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-graphite">{t(light.name)}</p>
+                  <p className="text-xs text-muted-foreground">{t(light.description)}</p>
+                </div>
+                <EquippedStatusChoice value={status} onChange={(next) => choose(light.id, next)} />
+              </div>
+              {status === "equipped" && <LightSpecFields accessoryId={light.id} />}
+            </div>
+          )
+        })}
+      </div>
     </section>
   )
 }
@@ -458,7 +508,7 @@ export function Step5Accessories() {
 
         <LightingStatusSection />
 
-        {CATEGORIES.filter((cat) => cat.id !== "lights" || s.lightingStatus === "equipped").map((cat) => {
+        {CATEGORIES.filter((cat) => cat.id !== "lights").map((cat) => {
           const items = aAccessories.filter((a) => a.category === cat.id)
           const Icon = cat.icon
           return (
@@ -539,7 +589,6 @@ export function Step5Accessories() {
                               {acc.weightKg ? `${acc.weightKg} kg` : "—"}
                             </span>
                           </div>
-                          {cat.id === "lights" && selected && <LightSpecFields accessoryId={acc.id} />}
                         </div>
                       </button>
                       {cat.id === "throttle" && selected && <ThrottleConfig />}

@@ -12,6 +12,16 @@ export type BluetoothAppChoice = "ananda_app" | "third_party"
 export type InstallStatus = "equipped" | "not_equipped"
 export type AccessoryDetailKey = "lighting" | "throttle" | "electricBrakes"
 
+export interface LightSpec {
+  voltageV: number | null
+  currentA: number | null
+  powerW: number | null
+  // Optional product info; may be left blank.
+  brand?: string
+  model?: string
+}
+const EMPTY_LIGHT_SPEC: LightSpec = { voltageV: null, currentA: null, powerW: null }
+
 export interface AnandaConfig {
   sellRegion: string | null
   // Free-text market typed in (and saved) when `sellRegion` is "Other".
@@ -63,7 +73,9 @@ export interface AnandaConfig {
   climbingPedalEffortKey: "relaxed" | "normal" | "hard"
   // Accessories (stage 5)
   accessoryIds: string[]
-  lightSpecs: Record<string, { voltageV: number | null; currentA: number | null; powerW: number | null }>
+  lightSpecs: Record<string, LightSpec>
+  // Per-light installation answer (front / rear / ambient). Lighting is always available.
+  lightStatuses: Record<string, InstallStatus>
   throttleStartMode: "zero_start" | "speed_gate" | null
   throttleSpeedGateKmh: number | null
   throttleStatus: InstallStatus | null
@@ -126,7 +138,7 @@ export interface AnandaActions {
   setStep: (step: number) => void
   resetConfig: () => void
   startConfiguration: () => void
-  setLightSpec: (accessoryId: string, patch: Partial<{ voltageV: number | null; currentA: number | null; powerW: number | null }>) => void
+  setLightSpec: (accessoryId: string, patch: Partial<LightSpec>) => void
   addCustomAccessory: (name: string) => void
   removeCustomAccessory: (id: string) => void
   updateCustomAccessory: (id: string, name: string) => void
@@ -153,10 +165,12 @@ const defaultState: AnandaConfig = {
   selectedChainringTeeth: null,
   drivetrainSystemKind: null, hubGearUpRatio: null, hubGearDownRatio: null, gvwKg: null,
   climbingRiderWeightKg: 75, climbingAssistanceModeKey: "eco", climbingPedalEffortKey: "normal",
-  accessoryIds: [], lightSpecs: {}, throttleStartMode: null, throttleSpeedGateKmh: 15,
-  throttleStatus: null, throttleBrand: "", throttleModel: "",
-  lightingStatus: null, lightingBrand: "", lightingModel: "",
-  electricBrakesStatus: null, electricBrakesBrand: "", electricBrakesModel: "",
+  accessoryIds: ["ACC-FL", "ACC-RL"], lightSpecs: {},
+  lightStatuses: { "ACC-FL": "equipped", "ACC-RL": "equipped", "ACC-AMB": "not_equipped" },
+  throttleStartMode: null, throttleSpeedGateKmh: 15,
+  throttleStatus: "not_equipped", throttleBrand: "", throttleModel: "",
+  lightingStatus: "equipped", lightingBrand: "", lightingModel: "",
+  electricBrakesStatus: "not_equipped", electricBrakesBrand: "", electricBrakesModel: "",
   pendingAccessoryDetails: [], customAccessories: [],
   bluetoothApp: "ananda_app", bluetoothThirdPartyAcknowledged: false,
   cableLengths: {}, cableLengthModes: {}, extensionCableLengths: {}, connectorSourcing: null, connectorCustomAcknowledged: false,
@@ -164,7 +178,7 @@ const defaultState: AnandaConfig = {
   currentStep: 1, hasStarted: false,
 }
 
-const PERSIST_VERSION = 5
+const PERSIST_VERSION = 7
 
 // Version 2 removed the "Recommended Solutions" stage (and the product-target
 // inputs that fed it), so stored step numbers shift down by one past stage 2.
@@ -209,6 +223,27 @@ function migratePersisted(persisted: unknown, fromVersion: number): Partial<Anan
     if (input.throttleStatus == null && ids.some((id) => id === "ACC-TH01" || id === "ACC-THO")) {
       input.throttleStatus = "equipped"
     }
+  }
+  if (fromVersion < 6) {
+    // Each light now has its own Equipped / Not Equipped answer.
+    const ids = Array.isArray(input.accessoryIds) ? (input.accessoryIds as string[]) : []
+    if (input.lightingStatus === "equipped" || input.lightingStatus === "not_equipped") {
+      input.lightStatuses = Object.fromEntries(
+        LIGHT_ACCESSORY_IDS.map((id) => [id, input.lightingStatus === "equipped" && ids.includes(id) ? "equipped" : "not_equipped"]),
+      )
+    }
+  }
+  if (fromVersion < 7) {
+    // Front/rear lights are equipped by default; other accessories are not.
+    const statuses = (input.lightStatuses ?? {}) as Record<string, string>
+    if (Object.keys(statuses).length === 0) {
+      input.lightStatuses = defaultState.lightStatuses
+      input.lightingStatus = "equipped"
+      const ids = Array.isArray(input.accessoryIds) ? (input.accessoryIds as string[]) : []
+      input.accessoryIds = Array.from(new Set([...ids, "ACC-FL", "ACC-RL"]))
+    }
+    if (input.throttleStatus == null) input.throttleStatus = "not_equipped"
+    if (input.electricBrakesStatus == null) input.electricBrakesStatus = "not_equipped"
   }
   const known = new Set(Object.keys(defaultState))
   return Object.fromEntries(Object.entries(input).filter(([key]) => known.has(key))) as Partial<AnandaConfig>
@@ -314,7 +349,7 @@ export const useAnandaStore = create<AnandaConfig & AnandaActions>()(
       resetConfig: () => set({ ...defaultState, hasStarted: true }),
       startConfiguration: () => set({ hasStarted: true }),
       setLightSpec: (accessoryId, patch) => set((state) => {
-        const existing = state.lightSpecs[accessoryId] ?? { voltageV: null, currentA: null, powerW: null }
+        const existing = state.lightSpecs[accessoryId] ?? EMPTY_LIGHT_SPEC
         return { lightSpecs: { ...state.lightSpecs, [accessoryId]: { ...existing, ...patch } } }
       }),
       addCustomAccessory: (name) => set((state) => ({
@@ -394,9 +429,22 @@ export type AccessoryDetailState = "complete" | "pending" | "incomplete" | "not_
 type AccessoryDetailInput = Pick<
   AnandaConfig,
   | "accessoryIds" | "pendingAccessoryDetails" | "throttleStatus" | "throttleBrand" | "throttleModel"
-  | "lightingStatus" | "lightingBrand" | "lightingModel"
+  | "lightingStatus" | "lightingBrand" | "lightingModel" | "lightStatuses" | "lightSpecs"
   | "electricBrakesStatus" | "electricBrakesBrand" | "electricBrakesModel"
 >
+
+/** Lighting is complete once every light is answered and each equipped light has voltage and power. Brand/model are optional. */
+export function lightingDetailState(state: Pick<AnandaConfig, "lightStatuses" | "lightSpecs">): AccessoryDetailState {
+  const answers = LIGHT_ACCESSORY_IDS.map((id) => state.lightStatuses[id])
+  if (answers.some((a) => a == null)) return "incomplete"
+  const equipped = LIGHT_ACCESSORY_IDS.filter((id) => state.lightStatuses[id] === "equipped")
+  if (equipped.length === 0) return "not_equipped"
+  const ready = equipped.every((id) => {
+    const spec = state.lightSpecs[id]
+    return spec?.voltageV != null && spec?.powerW != null
+  })
+  return ready ? "complete" : "incomplete"
+}
 
 /**
  * Where a brand/model accessory group stands. "Skip / Complete Later" makes it
@@ -414,9 +462,10 @@ export function accessoryDetailState(state: AccessoryDetailInput, key: Accessory
     }
     return "incomplete"
   }
-  const status = key === "lighting" ? state.lightingStatus : state.electricBrakesStatus
-  const brand = key === "lighting" ? state.lightingBrand : state.electricBrakesBrand
-  const model = key === "lighting" ? state.lightingModel : state.electricBrakesModel
+  if (key === "lighting") return lightingDetailState(state)
+  const status = state.electricBrakesStatus
+  const brand = state.electricBrakesBrand
+  const model = state.electricBrakesModel
   if (state.pendingAccessoryDetails.includes(key)) return "pending"
   if (status === "not_equipped") return "not_equipped"
   if (status === "equipped") return filled(brand, model) ? "complete" : "incomplete"

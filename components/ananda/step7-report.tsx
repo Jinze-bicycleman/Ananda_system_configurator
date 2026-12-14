@@ -1,10 +1,11 @@
 "use client"
 
 import { harnessLengthLabel } from "@/lib/m7200-harness"
-import { useReportData, PACKAGE_ITEM_LABELS, thirdPartyValue } from "@/lib/ananda-report"
+import { useReportData, lightReportValue, PACKAGE_ITEM_LABELS, thirdPartyValue } from "@/lib/ananda-report"
 import { hasThirdPartySupplier, thirdPartyModelOf, sellRegionName, showsChargerSection, CHARGING_PORT_ENABLED, type PackageItemKey } from "@/lib/ananda-store"
 import { batteryDischargeLabel, batteryNormalDischargeLabel, batteryCapacityAhLabel, batteryEnergyWhLabel } from "@/lib/ananda-packages"
 import { StepHeader } from "./ui-primitives"
+import { DiagramPdfButton } from "./system-diagram/m7200-harness-map"
 import { useState } from "react"
 import { useProjectsStore } from "@/lib/ananda-projects"
 import { AlertTriangle, Check, CheckCircle2, FolderOpen, Save } from "lucide-react"
@@ -97,6 +98,7 @@ export function Step7Report() {
     chargingPort,
     speedSensorModel,
     accessories,
+    lights,
     torqueSensorSkipped,
     speedSensorSkipped,
     batterySkipped,
@@ -294,9 +296,15 @@ export function Step7Report() {
       </ReportSection>
 
       {/* ─── Accessories ─── */}
-      {(accessories.length > 0 || electricBrake) && (
+      <ReportSection title="Lighting">
+        {lights.map((l) => (
+          <Row key={l.id} label={l.name} value={lightReportValue(l)} highlight={l.equipped} />
+        ))}
+      </ReportSection>
+
+      {(accessories.some((a) => a.category !== "lights") || electricBrake) && (
         <ReportSection title="Accessories">
-          {accessories.map((a) => (
+          {accessories.filter((a) => a.category !== "lights").map((a) => (
             <Row key={a.id} label={t(a.category.toUpperCase())} value={a.name} />
           ))}
           {electricBrake && (
@@ -404,6 +412,7 @@ export function Step7Report() {
 
       {/* Footer actions */}
       <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
+        <DiagramPdfButton className="h-auto gap-2 rounded-none border-primary px-4 py-2 text-xs font-semibold text-primary hover:bg-primary hover:text-primary-foreground [&_svg]:size-3.5" />
         <button
           type="button"
           onClick={closeActive}
