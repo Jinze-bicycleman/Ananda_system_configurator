@@ -559,7 +559,7 @@ export function Step5Accessories() {
 
                         <div
                           className={cn(
- "relative flex items-center justify-center h-16 overflow-hidden",
+ "relative flex items-center justify-center h-32 shrink-0 overflow-hidden",
                             selected ? "bg-primary/15" : "bg-surface",
                           )}
                         >
@@ -570,7 +570,7 @@ export function Step5Accessories() {
                               opacity={selected ? "0.12" : "0.5"}
                             />
                           </svg>
-                          <Icon className={cn("w-7 h-7 relative z-10", selected ? "text-primary" : "text-border")} />
+                          <Icon className={cn("w-10 h-10 relative z-10", selected ? "text-primary" : "text-border")} />
                         </div>
 
                         <div className="min-w-0 p-3">

@@ -111,7 +111,8 @@ function toVariantForm(kind: LayerKind, v: VariantRecord | null): VForm {
     const raw = v?.[f.name]
     if (f.type === "boolean") form[f.name] = v ? Boolean(raw) : f.name === "is_active"
     else if (f.type === "tags") form[f.name] = Array.isArray(raw) ? raw.map(String) : []
-    else form[f.name] = raw == null ? (f.name === "sort_order" && !v ? "100" : "") : String(raw)
+    else if (f.name === "communication_protocol" && /^can$/i.test(String(raw ?? ""))) form[f.name] = "CAN bus"
+  else form[f.name] = raw == null ? (f.name === "sort_order" && !v ? "100" : "") : String(raw)
   }
   return form
 }

@@ -49,19 +49,17 @@ export function formatDisplay(input: string | null | undefined): string {
   const collapsed = String(input ?? "").normalize("NFKC").replace(/\s*-\s*/g, "-").replace(/\s+/g, " ").trim()
   if (!collapsed) return ""
   // Multi-word exceptions such as "CAN bus" are matched before word-by-word formatting.
+  // Placeholders contain no spaces, so they survive the word split below. They use
+  // private-use characters, never NUL, which Postgres rejects in text columns.
   let text = collapsed
   const phrases = Object.keys(ACRONYM_EXCEPTIONS).filter((k) => k.includes(" "))
-  for (const phrase of phrases) {
-    text = text.replace(new RegExp(`\\b${phrase}\\b`, "gi"), (m) => `\u0000${m.toLowerCase()}\u0000`)
-  }
+  phrases.forEach((phrase, i) => {
+    text = text.replace(new RegExp(`\\b${phrase}\\b`, "gi"), `\uE000${i}\uE001`)
+  })
   const out = text
     .split(" ")
-    .map((chunk) => {
-      if (chunk.includes("\u0000")) {
-        return chunk.replace(/\u0000([^\u0000]+)\u0000/g, (_, p: string) => ACRONYM_EXCEPTIONS[p] ?? p)
-      }
-      return chunk.split("-").map(formatWord).join("-")
-    })
+    .map((chunk) => (chunk.includes("\uE000") ? chunk : chunk.split("-").map(formatWord).join("-")))
     .join(" ")
+    .replace(/\uE000(\d+)\uE001/g, (_, i: string) => ACRONYM_EXCEPTIONS[phrases[Number(i)]])
   return out.charAt(0).toUpperCase() + out.slice(1)
 }

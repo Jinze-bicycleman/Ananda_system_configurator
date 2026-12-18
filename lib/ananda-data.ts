@@ -5,7 +5,7 @@
 // ─── TYPES ──────────────────────────────────────────────────────────────────
 
 export type DriveType = 'mid' | 'hub'
-export type VoltagePlatform = 36 | 48
+export type VoltagePlatform = 24 | 36 | 48 | 52
 
 export interface AMotor {
   id: string

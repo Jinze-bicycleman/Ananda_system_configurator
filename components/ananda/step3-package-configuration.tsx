@@ -781,16 +781,8 @@ export function Step3PackageConfiguration() {
           {motorGroups.length === 0 && (
             <p className="text-sm text-muted-foreground">{t("No motor variants match your voltage, power and speed regulation.")}</p>
           )}
-          {motorGroups.map((group) => (
-          <div key={group.modelId} className="flex flex-col gap-3">
-          <h4 className="text-sm font-semibold text-graphite">
-            {group.name}
-            <span className="ml-2 text-xs font-normal text-muted-foreground">
-              {group.variants.length} {group.variants.length === 1 ? t("variant") : t("variants")}
-            </span>
-          </h4>
-        <div className="product-option-grid">
-          {group.variants.map((m: MotorRow) => (
+        <div className="product-option-grid product-option-grid-fixed">
+          {motorGroups.flatMap((group) => group.variants).map((m: MotorRow) => (
             <OptionCard
               key={m.id}
               title={m.display_name}
@@ -835,8 +827,6 @@ export function Step3PackageConfiguration() {
             />
           ))}
         </div>
-          </div>
-          ))}
           {chosenMotor && speedLimitOptions.length > 1 && (
             <div className="border border-border bg-surface px-3 py-3">
               <p className="text-xs font-semibold text-graphite">{t("Speed limit (software version)")}</p>
