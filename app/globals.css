@@ -194,9 +194,13 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   gap: 1rem;
   min-width: 0;
-}
+  }
 
-.product-card {
+  .product-option-grid.product-option-grid-fixed {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  }
+  
+  .product-card {
   display: flex;
   flex-direction: column;
   height: 100%;

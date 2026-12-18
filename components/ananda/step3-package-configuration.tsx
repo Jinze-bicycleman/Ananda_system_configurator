@@ -789,7 +789,7 @@ export function Step3PackageConfiguration() {
               {group.variants.length} {group.variants.length === 1 ? t("variant") : t("variants")}
             </span>
           </h4>
-        <div className="product-option-grid">
+        <div className="product-option-grid product-option-grid-fixed">
           {group.variants.map((m: MotorRow) => (
             <OptionCard
               key={m.id}
