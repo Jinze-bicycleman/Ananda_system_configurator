@@ -197,7 +197,13 @@
   }
 
   .product-option-grid.product-option-grid-fixed {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media (max-width: 30rem) {
+  .product-option-grid.product-option-grid-fixed {
+  grid-template-columns: minmax(0, 1fr);
+  }
   }
   
   .product-card {

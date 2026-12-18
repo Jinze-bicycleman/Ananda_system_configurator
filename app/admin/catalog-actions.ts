@@ -115,9 +115,9 @@ function buildVariantPayload(
         break
       }
       case "select": {
-        const text = String(raw ?? "").trim()
-        if (!text) {
-          if (f.required) return { error: `${f.label} is required.` }
+  const text = f.name === "communication_protocol" && /^can$/i.test(String(raw ?? "").trim()) ? "CAN bus" : String(raw ?? "").trim()
+  if (!text) {
+  if (f.required) return { error: `${f.label} is required.` }
           payload[f.name] = null
           break
         }
