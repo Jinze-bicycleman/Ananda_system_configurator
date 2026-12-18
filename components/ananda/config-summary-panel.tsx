@@ -69,7 +69,7 @@ export function ConfigSummaryPanel() {
 
         <Divider />
 
-        <Row label="Package" value={motor ? motor.model : "—"} badge={motor?.is_recommended ? "recommended" : undefined} />
+        <Row label="Package" value={motor ? `${motor.display_name}${s.motorSpeedLimitKmh ? ` · ${s.motorSpeedLimitKmh} km/h` : ""}` : "—"} badge={motor?.is_recommended ? "recommended" : undefined} />
         <Row
           label="Controller"
           value={s.driveType === "mid" ? "Integrated" : controller ? controller.model : "—"}

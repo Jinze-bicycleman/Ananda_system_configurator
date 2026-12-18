@@ -31,6 +31,17 @@ export type ProductTable = {
   fields: ProductField[]
 }
 
+export const VOLTAGE_OPTIONS = ["24", "36", "48", "52"].map((v) => ({ value: v, label: `${v} V` }))
+export const PROTOCOL_OPTIONS = [
+  { value: "UART", label: "UART" },
+  { value: "CAN bus", label: "CAN bus" },
+]
+export const PEDAL_SENSING_OPTIONS = [
+  { value: "Yes", label: "Yes" },
+  { value: "No", label: "No" },
+]
+export const FRAME_OPENING_PRESETS = [135, 142]
+
 const common: ProductField[] = [
   { name: "image_url", label: "Picture", type: "image" },
   { name: "image_urls", label: "Pictures", type: "images" },
@@ -143,7 +154,7 @@ export const PRODUCT_TABLES: ProductTable[] = [
         showWhen: { field: "motor_type", in: ["hub"] },
         hint: "Tick if the motor already includes a torque sensor. The external torque sensor step is then skipped.",
       },
-      { name: "voltage_v", label: "Voltage (V)", type: "integer", required: true },
+      { name: "voltage_v", label: "Voltage", type: "select", required: true, options: VOLTAGE_OPTIONS },
       { name: "torque_nm", label: "Torque (Nm)", type: "number", hint: "For hub motors, enter the output torque at the hub, not the internal rotor torque." },
       { name: "rated_power_w", label: "Rated power (W)", type: "integer" },
       { name: "peak_power_w", label: "Peak power (W)", type: "integer" },
@@ -158,8 +169,8 @@ export const PRODUCT_TABLES: ProductTable[] = [
           { value: "external", label: "External" },
         ],
       },
-      { name: "pedal_sensing", label: "Pedal sensing", type: "text" },
-      { name: "communication_protocol", label: "Communication protocol", type: "text" },
+      { name: "pedal_sensing", label: "Pedal sensing", type: "select", options: PEDAL_SENSING_OPTIONS },
+      { name: "communication_protocol", label: "Communication protocol", type: "select", options: PROTOCOL_OPTIONS },
       { name: "rpm", label: "RPM", type: "integer" },
       { name: "waterproof", label: "Waterproof rating", type: "text" },
       { name: "color", label: "Colour", type: "text" },
@@ -183,12 +194,12 @@ export const PRODUCT_TABLES: ProductTable[] = [
           { value: "hub", label: "Hub" },
         ],
       },
-      { name: "voltage_v", label: "Voltage (V)", type: "integer", required: true },
+      { name: "voltage_v", label: "Voltage", type: "select", required: true, options: VOLTAGE_OPTIONS },
       { name: "rated_power_w", label: "Rated power (W)", type: "integer" },
       { name: "peak_power_w", label: "Peak power (W)", type: "integer" },
       { name: "rated_current_a", label: "Rated current (A)", type: "number" },
       { name: "peak_current_a", label: "Peak current (A)", type: "number" },
-      { name: "communication_protocol", label: "Communication protocol", type: "text" },
+      { name: "communication_protocol", label: "Communication protocol", type: "select", options: PROTOCOL_OPTIONS },
       { name: "connection_type", label: "Connection type", type: "text" },
       { name: "size", label: "Size", type: "text" },
       { name: "weight_kg", label: "Weight (kg)", type: "number" },
@@ -204,8 +215,8 @@ export const PRODUCT_TABLES: ProductTable[] = [
       { name: "size", label: "Screen size", type: "text" },
       { name: "display_material", label: "Display technology", type: "text" },
       { name: "connection_type", label: "Connection type", type: "text" },
-      { name: "voltage_v", label: "Voltage (V)", type: "integer" },
-      { name: "communication_protocol", label: "Communication protocol", type: "text" },
+      { name: "voltage_v", label: "Voltage", type: "select", options: VOLTAGE_OPTIONS },
+      { name: "communication_protocol", label: "Communication protocol", type: "select", options: PROTOCOL_OPTIONS },
       { name: "mounting_position", label: "Mounting position", type: "text" },
       { name: "certifications", label: "Certifications", type: "text" },
       { name: "weight_kg", label: "Weight (kg)", type: "number" },
@@ -238,7 +249,7 @@ export const PRODUCT_TABLES: ProductTable[] = [
       { name: "length_mm", label: "Length (mm)", type: "number" },
       { name: "width_mm", label: "Width (mm)", type: "number" },
       { name: "height_mm", label: "Height (mm)", type: "number" },
-      { name: "communication_protocol", label: "Communication protocol", type: "text" },
+      { name: "communication_protocol", label: "Communication protocol", type: "select", options: PROTOCOL_OPTIONS },
       { name: "safety_certificate", label: "Safety certificate", type: "text" },
       ...common,
     ],

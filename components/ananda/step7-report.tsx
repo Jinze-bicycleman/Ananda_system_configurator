@@ -159,7 +159,8 @@ export function Step7Report() {
 
       {/* ─── Motor Package ─── */}
       <ReportSection title="Motor Package">
-        <Row label="Motor Model" value={motor ? motor.model : "—"} />
+        <Row label="Motor Model" value={motor ? motor.display_name : "—"} />
+        {motor?.speed_limits_kmh.length ? <Row label="Motor Speed Limit" value={s.motorSpeedLimitKmh ? `${s.motorSpeedLimitKmh} km/h` : "—"} /> : null}
         <Row label="Rated Power" value={motor?.rated_power_w ? `${motor.rated_power_w} W` : "—"} />
         <Row label="Peak Power" value={motor?.peak_power_w ? `${motor.peak_power_w} W` : "—"} />
         <Row label="Motor Torque" value={motor?.torque_nm ? `${motor.torque_nm} Nm` : "—"} />

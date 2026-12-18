@@ -7,6 +7,9 @@ import {
   useDisplays,
   useBatteries,
   usePackageMotors,
+  groupMotorsByModel,
+  selectableSpeedLimits,
+  protocolsMatch,
   useMotorControllerCompatibility,
   compatibleControllerIdsFor,
   useSpeedSensors,
@@ -643,7 +646,10 @@ export function Step3PackageConfiguration() {
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => Object.fromEntries(SECTION_KEYS.map((k) => [k, true])))
   const toggleExpanded = (key: string) => setExpanded((prev) => ({ ...prev, [key]: !prev[key] }))
 
-  const { motors: compatibleMotors, isLoading: motorsLoading } = usePackageMotors(s.driveType, s.voltagePlatform, s.hubDrivePosition)
+  const { motors: compatibleMotors, isLoading: motorsLoading } = usePackageMotors(s.driveType, s.voltagePlatform, s.hubDrivePosition, {
+    ratedPowerW: s.ratedPowerW,
+    speedLimitKmh: s.speedLimitKmh,
+  })
   const { controllers, isLoading: controllersLoading } = useControllers()
   const { pairs: motorControllerPairs } = useMotorControllerCompatibility()
   const { displays, isLoading: displaysLoading } = useDisplays()
@@ -657,7 +663,19 @@ export function Step3PackageConfiguration() {
 
   // Hub controllers come only from the admin-managed motor/controller compatibility table; nothing is inferred.
   const compatibleControllerIds = compatibleControllerIdsFor(motorControllerPairs, s.motorId)
-  const compatibleControllers = controllers.filter((c) => compatibleControllerIds.includes(c.id))
+  const chosenMotor = compatibleMotors.find((m) => m.id === s.motorId) ?? null
+  const compatibleControllers = controllers.filter(
+    (c) =>
+      compatibleControllerIds.includes(c.id) &&
+      (!chosenMotor || (c.voltage_v === chosenMotor.voltage_v && protocolsMatch(c.communication_protocol, chosenMotor.communication_protocol))),
+  )
+  const motorGroups = groupMotorsByModel(compatibleMotors)
+  const speedLimitOptions = selectableSpeedLimits(chosenMotor, s.speedLimitKmh)
+  useEffect(() => {
+    if (!chosenMotor) return
+    if (speedLimitOptions.length === 1 && s.motorSpeedLimitKmh !== speedLimitOptions[0]) s.setField("motorSpeedLimitKmh", speedLimitOptions[0])
+    else if (s.motorSpeedLimitKmh != null && !speedLimitOptions.includes(s.motorSpeedLimitKmh)) s.setField("motorSpeedLimitKmh", null)
+  }, [chosenMotor, speedLimitOptions, s])
   const compatibleBatteries = batteries.filter((b) => batterySupportsVoltage(b, s.voltagePlatform))
   const compatibleChargers = chargersForVoltage(s.voltagePlatform)
   const { components: bikeComponents, isLoading: bikeComponentsLoading } = useBikeComponents()
@@ -677,6 +695,7 @@ export function Step3PackageConfiguration() {
   }, [forcedProtocol, s.hmiProtocolPreference, s])
 
   const protocolFilteredDisplays = displays.filter((d) => {
+    if (d.voltage_v != null && s.voltagePlatform != null && d.voltage_v !== s.voltagePlatform) return false
     const protocol = (d.communication_protocol ?? "").toLowerCase()
     if (!protocol) return true
     return protocol.includes(activeProtocol)
@@ -745,10 +764,11 @@ export function Step3PackageConfiguration() {
         selectedSummary={
           selectedMotor && (
             <div>
-              <p className="text-sm font-semibold text-primary">{selectedMotor.model}</p>
+              <p className="text-sm font-semibold text-primary">{selectedMotor.display_name}</p>
               <p className="text-xs text-muted-foreground">
                 {selectedMotor.voltage_v}V · {selectedMotor.torque_nm ?? "—"}Nm · {selectedMotor.rated_power_w ?? "—"}W {t("rated")}
                 {selectedMotor.shaft_interface ? ` · ${selectedMotor.shaft_interface} ${t("axle")}` : ""}
+                {s.motorSpeedLimitKmh ? ` · ${s.motorSpeedLimitKmh} km/h` : ""}
               </p>
             </div>
           )
@@ -757,11 +777,23 @@ export function Step3PackageConfiguration() {
         {isHub && !s.hubDrivePosition ? (
           <p className="text-sm text-muted-foreground">{t("Choose a drive position above to see compatible hub motors.")}</p>
         ) : (
+        <div className="flex flex-col gap-6">
+          {motorGroups.length === 0 && (
+            <p className="text-sm text-muted-foreground">{t("No motor variants match your voltage, power and speed regulation.")}</p>
+          )}
+          {motorGroups.map((group) => (
+          <div key={group.modelId} className="flex flex-col gap-3">
+          <h4 className="text-sm font-semibold text-graphite">
+            {group.name}
+            <span className="ml-2 text-xs font-normal text-muted-foreground">
+              {group.variants.length} {group.variants.length === 1 ? t("variant") : t("variants")}
+            </span>
+          </h4>
         <div className="product-option-grid">
-          {compatibleMotors.map((m: MotorRow) => (
+          {group.variants.map((m: MotorRow) => (
             <OptionCard
               key={m.id}
-              title={m.model}
+              title={m.display_name}
               images={productImages(m.image_url, m.image_path, m.image_urls)}
               datasheetUrl={m.datasheet_url}
               specs={[
@@ -776,6 +808,8 @@ export function Step3PackageConfiguration() {
                 { label: "Drive Position", value: m.drive_position ? (m.drive_position === "front" ? t("Front Drive") : t("Rear Drive")) : null },
                 { label: "Torque Sensor", value: m.motor_type === "hub" && m.integrated_torque_sensor ? t("Integrated") : null },
                 { label: "Voltage", value: `${m.voltage_v}V` },
+                { label: "Speed Limit Options", value: m.speed_limits_kmh.length ? m.speed_limits_kmh.map((v) => `${v} km/h`).join(", ") : null },
+                { label: "Frame Opening", value: m.frame_opening_mm ? `${m.frame_opening_mm} mm` : null },
                 { label: "Speed", value: m.rpm ? `${m.rpm} rpm` : null },
                 { label: "Max Efficiency", value: m.max_efficiency },
                 { label: "Noise Grade", value: m.noise_grade_db ? `${m.noise_grade_db} dB` : null },
@@ -800,6 +834,31 @@ export function Step3PackageConfiguration() {
               }
             />
           ))}
+        </div>
+          </div>
+          ))}
+          {chosenMotor && speedLimitOptions.length > 1 && (
+            <div className="border border-border bg-surface px-3 py-3">
+              <p className="text-xs font-semibold text-graphite">{t("Speed limit (software version)")}</p>
+              <div role="radiogroup" aria-label={t("Speed limit")} className="mt-2 flex flex-wrap gap-2">
+                {speedLimitOptions.map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    role="radio"
+                    aria-checked={s.motorSpeedLimitKmh === v}
+                    onClick={() => s.setField("motorSpeedLimitKmh", v)}
+                    className={cn(
+                      "border px-3 py-1.5 text-xs font-semibold transition-colors",
+                      s.motorSpeedLimitKmh === v ? "border-primary bg-primary text-white" : "border-border bg-card text-muted-foreground hover:text-primary",
+                    )}
+                  >
+                    {v} km/h
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
         )}
       </ConfigRow>

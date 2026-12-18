@@ -39,6 +39,8 @@ export interface AnandaConfig {
   hubDrivePosition: "front" | "rear" | null
   voltagePlatform: 36 | 48 | 52 | null
   motorId: string | null
+  // Speed limit (km/h) picked from the chosen motor variant's software options.
+  motorSpeedLimitKmh: number | null
   controllerId: string | null
   torqueSensorId: string | null
   cadenceSensorId: string | null
@@ -158,7 +160,7 @@ const defaultState: AnandaConfig = {
   sellRegion: null, customSellRegion: null, regulation: null, speedLimitKmh: null, ratedPowerW: null,
   bikeCategory: null, wheelSize: null, tyreWidth: null, tyreIsoSize: null, tyreCircumferenceMm: null,
   driveType: null, hubDrivePosition: null, voltagePlatform: null,
-  motorId: null, controllerId: null, torqueSensorId: null, cadenceSensorId: null, speedSensorId: null,
+  motorId: null, motorSpeedLimitKmh: null, controllerId: null, torqueSensorId: null, cadenceSensorId: null, speedSensorId: null,
   displayId: null, remoteId: null, batteryId: null, chargerId: null, chargingPortId: null,
   skippedItems: [], thirdPartySuppliers: {}, thirdPartyModels: {},
   frontTeeth: null, rearTeeth: DEFAULT_SMALLEST_REAR_TEETH, largestRearTeeth: DEFAULT_LARGEST_REAR_TEETH,
@@ -279,7 +281,11 @@ export const useAnandaStore = create<AnandaConfig & AnandaActions>()(
         return { ...state, ...next }
       }),
       selectMotor: (id, options) => set((state) => {
-        const next: Partial<AnandaConfig> = { motorId: id, skippedItems: state.skippedItems.filter((item) => item !== "motorId") }
+        const next: Partial<AnandaConfig> = {
+          motorId: id,
+          motorSpeedLimitKmh: state.motorId === id ? state.motorSpeedLimitKmh : null,
+          skippedItems: state.skippedItems.filter((item) => item !== "motorId"),
+        }
         if (state.driveType === "hub") {
           const allowed = options?.compatibleControllerIds
           if (allowed && state.controllerId && !allowed.includes(state.controllerId)) next.controllerId = null
