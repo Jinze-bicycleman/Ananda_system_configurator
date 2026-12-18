@@ -117,7 +117,7 @@ function DriveUnitSection() {
                   aria-pressed={selected}
                   onClick={() => s.setVoltage(v)}
                   className={cn(
-                    "flex min-w-0 flex-1 basis-24 items-center justify-center gap-1.5 rounded-md border px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                    "flex w-24 shrink-0 items-center justify-center gap-1.5 rounded-md border px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                     selected
                       ? "border-primary bg-primary/15 font-semibold text-primary shadow-sm ring-1 ring-primary"
                       : "border-border bg-card text-graphite hover:border-primary/40 hover:bg-secondary/60",
