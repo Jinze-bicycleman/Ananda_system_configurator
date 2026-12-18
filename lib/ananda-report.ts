@@ -143,7 +143,7 @@ export function useReportData(config?: AnandaConfig) {
   // ─── Scope of Supply — every product/line item included in this build ───
   const scopeOfSupplyItems: ScopeItem[] = []
   const pushScope = (item: ScopeItem | null) => item && scopeOfSupplyItems.push(item)
-  if (motor) scopeOfSupplyItems.push({ label: "Motor", value: motor.model })
+  if (motor) scopeOfSupplyItems.push({ label: "Motor", value: motor.display_name })
   if (!isMid) pushScope(packageItemScope("controllerId", controller?.model ?? null))
   pushScope(packageItemScope("displayId", display?.model ?? null))
   pushScope(packageItemScope("batteryId", battery?.model ?? null))
@@ -458,7 +458,8 @@ export async function generateReportPdf(data: ReportData, meta: ReportMeta = {})
 
   // ─── Motor Package ───
   sectionTitle("Motor Package")
-  row("Motor Model", motor ? motor.model : "—")
+  row("Motor Model", motor ? motor.display_name : "—")
+  if (motor?.speed_limits_kmh.length) row("Motor Speed Limit", s.motorSpeedLimitKmh ? `${s.motorSpeedLimitKmh} km/h` : "—")
   row("Rated Power", motor?.rated_power_w ? `${motor.rated_power_w} W` : "—")
   row("Peak Power", motor?.peak_power_w ? `${motor.peak_power_w} W` : "—")
   row("Motor Torque", motor?.torque_nm ? `${motor.torque_nm} Nm` : "—")

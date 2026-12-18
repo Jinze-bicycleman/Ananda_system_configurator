@@ -38,10 +38,40 @@ export type MotorRow = {
   /** Hub motors only; null while unconfigured in the admin page. */
   drive_position: "front" | "rear" | null
   integrated_torque_sensor: boolean | null
+  /** Variant layer. `model` is the model name; `display_name` adds the variant label. */
+  model_id: string | null
+  variant_label: string | null
+  display_name: string
+  /** Speed limits (km/h) the software versions of this variant can be set to. */
+  speed_limits_kmh: number[]
+  /** Hub motors: frame opening width in mm. */
+  frame_opening_mm: number | null
+}
+
+/** "M7200 · 48V · 250W · CAN bus" */
+export function variantDisplayName(modelName: string, variantLabel: string | null | undefined) {
+  return variantLabel ? `${modelName} · ${variantLabel}` : modelName
+}
+
+/** Normalised protocol key: "can" / "uart" (anything containing both gives both). */
+export function protocolKeys(raw: string | null | undefined): ("can" | "uart")[] {
+  const v = (raw ?? "").toLowerCase()
+  return (["can", "uart"] as const).filter((p) => v.includes(p))
+}
+
+/** True when either side is unspecified, or they share a protocol. */
+export function protocolsMatch(a: string | null | undefined, b: string | null | undefined) {
+  const ka = protocolKeys(a)
+  const kb = protocolKeys(b)
+  if (ka.length === 0 || kb.length === 0) return true
+  return ka.some((k) => kb.includes(k))
 }
 
 export type ControllerRow = {
   id: string
+  model_id?: string | null
+  variant_label?: string | null
+  display_name?: string
   model: string
   compatible_motor_type: "hub" | "mid_drive"
   voltage_v: number
@@ -134,18 +164,77 @@ const HMI_COLUMNS =
 const BATTERY_COLUMNS =
   "id, model, capacity_ah, capacity_ah_secondary, capacity_wh, capacity_wh_secondary, weight_kg, size, voltage_v, voltage_option, max_continuous_discharge_current_a, max_continuous_discharge_current_secondary_a, normal_discharge_current_a, normal_discharge_current_secondary_a, communication_protocol, communication_protocols, length_mm, width_mm, height_mm, safety_certificate, image_url, image_path, image_urls, datasheet_url, short_description, is_active, sort_order"
 
+type ModelRow = {
+  id: string
+  name: string
+  image_url: string | null
+  image_path: string | null
+  image_urls: string[] | null
+  datasheet_url: string | null
+  short_description: string | null
+  is_active: boolean
+  is_recommended?: boolean
+  sort_order: number
+}
+
+const MODEL_COLUMNS = "id, name, image_url, image_path, image_urls, datasheet_url, short_description, is_active, sort_order"
+
+/** Model-level pictures, datasheet and description win over the variant's own copies. */
+function mergeModel<T extends Record<string, unknown>>(variant: T, model: ModelRow | undefined): T {
+  if (!model) return variant
+  const hasImages = Boolean(model.image_url || model.image_path || (model.image_urls && model.image_urls.length))
+  return {
+    ...variant,
+    ...(hasImages ? { image_url: model.image_url, image_path: model.image_path, image_urls: model.image_urls } : {}),
+    datasheet_url: model.datasheet_url ?? variant.datasheet_url ?? null,
+    short_description: model.short_description ?? variant.short_description ?? null,
+  }
+}
+
 async function fetchMotors(): Promise<MotorRow[]> {
   const supabase = createClient()
-  const { data, error } = await supabase.from("motors").select(MOTOR_COLUMNS).eq("is_active", true).order("sort_order")
-  if (error) throw error
-  return (data ?? []) as unknown as MotorRow[]
+  const [variants, models] = await Promise.all([
+    supabase.from("motors").select(`${MOTOR_COLUMNS}, model_id, variant_label, speed_limits_kmh, frame_opening_mm`).eq("is_active", true).order("sort_order"),
+    supabase.from("motor_models").select(`${MODEL_COLUMNS}, is_recommended`).eq("is_active", true),
+  ])
+  if (variants.error) throw variants.error
+  if (models.error) throw models.error
+  const byId = new Map((models.data as unknown as ModelRow[]).map((m) => [m.id, m]))
+  const rows: MotorRow[] = []
+  for (const raw of (variants.data ?? []) as unknown as MotorRow[]) {
+    const model = raw.model_id ? byId.get(raw.model_id) : undefined
+    if (raw.model_id && !model) continue
+    const merged = mergeModel(raw as unknown as Record<string, unknown>, model) as unknown as MotorRow
+    const name = model?.name ?? raw.model
+    rows.push({
+      ...merged,
+      model: name,
+      display_name: variantDisplayName(name, raw.variant_label),
+      speed_limits_kmh: raw.speed_limits_kmh ?? [],
+      is_recommended: model?.is_recommended ?? raw.is_recommended,
+    })
+  }
+  return rows
 }
 
 async function fetchControllers(): Promise<ControllerRow[]> {
   const supabase = createClient()
-  const { data, error } = await supabase.from("controllers").select(CONTROLLER_COLUMNS).eq("is_active", true).order("sort_order")
-  if (error) throw error
-  return (data ?? []) as unknown as ControllerRow[]
+  const [variants, models] = await Promise.all([
+    supabase.from("controllers").select(`${CONTROLLER_COLUMNS}, model_id, variant_label`).eq("is_active", true).order("sort_order"),
+    supabase.from("controller_models").select(MODEL_COLUMNS).eq("is_active", true),
+  ])
+  if (variants.error) throw variants.error
+  if (models.error) throw models.error
+  const byId = new Map((models.data as unknown as ModelRow[]).map((m) => [m.id, m]))
+  const rows: ControllerRow[] = []
+  for (const raw of (variants.data ?? []) as unknown as ControllerRow[]) {
+    const model = raw.model_id ? byId.get(raw.model_id) : undefined
+    if (raw.model_id && !model) continue
+    const merged = mergeModel(raw as unknown as Record<string, unknown>, model) as unknown as ControllerRow
+    const name = model?.name ?? raw.model
+    rows.push({ ...merged, model: name, display_name: variantDisplayName(name, raw.variant_label) })
+  }
+  return rows
 }
 
 async function fetchDisplays(): Promise<HmiDisplayRow[]> {
@@ -261,6 +350,7 @@ export function usePackageMotors(
   driveType: "mid" | "hub" | null,
   voltagePlatform: number | null,
   hubDrivePosition: "front" | "rear" | null = null,
+  limits: { ratedPowerW?: number | null; speedLimitKmh?: number | null } = {},
 ) {
   const { motors, isLoading, error } = useMotors()
   const filtered =
@@ -269,10 +359,33 @@ export function usePackageMotors(
           (m) =>
             m.motor_type === driveTypeToMotorType[driveType] &&
             m.voltage_v === voltagePlatform &&
-            (driveType !== "hub" || (hubDrivePosition != null && m.drive_position === hubDrivePosition)),
+            (driveType !== "hub" || (hubDrivePosition != null && m.drive_position === hubDrivePosition)) &&
+            // Regulation: a variant above the market's rated power, or one that cannot be limited low enough, is hidden.
+            (limits.ratedPowerW == null || m.rated_power_w == null || m.rated_power_w <= limits.ratedPowerW) &&
+            (limits.speedLimitKmh == null || m.speed_limits_kmh.length === 0 || m.speed_limits_kmh.some((v) => v <= limits.speedLimitKmh!)),
         )
       : []
   return { motors: filtered, isLoading, error }
+}
+
+export type MotorModelGroup = { modelId: string; name: string; variants: MotorRow[] }
+
+/** Groups matching variants under their model. Models with no matching variant never appear. */
+export function groupMotorsByModel(motors: MotorRow[]): MotorModelGroup[] {
+  const groups = new Map<string, MotorModelGroup>()
+  for (const m of motors) {
+    const key = m.model_id ?? m.id
+    const group = groups.get(key) ?? { modelId: key, name: m.model, variants: [] }
+    group.variants.push(m)
+    groups.set(key, group)
+  }
+  return [...groups.values()]
+}
+
+/** Speed limits selectable for a variant under the market's speed limit. */
+export function selectableSpeedLimits(motor: MotorRow | null, regulationLimitKmh: number | null) {
+  if (!motor) return []
+  return motor.speed_limits_kmh.filter((v) => regulationLimitKmh == null || v <= regulationLimitKmh).sort((a, b) => a - b)
 }
 
 export type MotorControllerPair = { motor_id: string; controller_id: string }
@@ -298,7 +411,12 @@ export function compatibleControllerIdsFor(pairs: MotorControllerPair[], motorId
 export function useCompatibleControllers(motor: MotorRow | null) {
   const { controllers, isLoading, error } = useControllers()
   const filtered = motor
-    ? controllers.filter((c) => c.compatible_motor_type === motor.motor_type && c.voltage_v === motor.voltage_v)
+    ? controllers.filter(
+        (c) =>
+          c.compatible_motor_type === motor.motor_type &&
+          c.voltage_v === motor.voltage_v &&
+          protocolsMatch(c.communication_protocol, motor.communication_protocol),
+      )
     : []
   return { controllers: filtered, isLoading, error }
 }
