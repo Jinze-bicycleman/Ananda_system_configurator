@@ -46,7 +46,10 @@ const DRIVE_UNITS = [
   { id: "hub" as const, label: "Hub Motor", disabled: false },
 ]
 
-const VOLTAGE_PLATFORMS = [36, 48] as const
+const VOLTAGE_PLATFORMS_BY_DRIVE = {
+  mid: [36, 48],
+  hub: [24, 36, 48, 52],
+} as const
 
 // Drive Unit Selection — sets the real `driveType` / `voltagePlatform`
 // fields directly (the same fields Package Configuration keys off of),
@@ -105,7 +108,7 @@ function DriveUnitSection() {
   </TooltipProvider>
   </div>
           <div className="flex flex-wrap gap-3">
-            {VOLTAGE_PLATFORMS.map((v) => {
+            {(VOLTAGE_PLATFORMS_BY_DRIVE[s.driveType === "hub" ? "hub" : "mid"] as readonly (24 | 36 | 48 | 52)[]).map((v) => {
               const selected = s.voltagePlatform === v
               return (
                 <button

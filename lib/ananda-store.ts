@@ -37,7 +37,7 @@ export interface AnandaConfig {
   driveType: "mid" | "hub" | null
   // Hub systems only: which wheel the hub motor drives. Chosen before the motor.
   hubDrivePosition: "front" | "rear" | null
-  voltagePlatform: 36 | 48 | 52 | null
+  voltagePlatform: 24 | 36 | 48 | 52 | null
   motorId: string | null
   // Speed limit (km/h) picked from the chosen motor variant's software options.
   motorSpeedLimitKmh: number | null
@@ -116,7 +116,7 @@ export interface AnandaActions {
   setMarket: (market: string) => void
   setRegulation: (regulation: string | null) => void
   setDriveType: (drive: "mid" | "hub") => void
-  setVoltage: (voltage: 36 | 48 | 52) => void
+  setVoltage: (voltage: 24 | 36 | 48 | 52) => void
   /** Sets the hub drive position and clears the motor and everything that depends on it. */
   setHubDrivePosition: (position: "front" | "rear") => void
   /**
@@ -300,7 +300,7 @@ export const useAnandaStore = create<AnandaConfig & AnandaActions>()(
       }),
       setMarket: (market) => set((state) => ({ ...state, sellRegion: market, customSellRegion: market === state.sellRegion ? state.customSellRegion : null, regulation: null, speedLimitKmh: null, ratedPowerW: null })),
       setRegulation: (regulation) => set((state) => ({ ...state, regulation })),
-      setDriveType: (driveType) => set((state) => ({ ...state, driveType, hubDrivePosition: null, motorId: null, controllerId: null, torqueSensorId: null, cadenceSensorId: null, speedSensorId: null, displayId: null, remoteId: null, batteryId: null, chargerId: null, chargingPortId: null, skippedItems: [], thirdPartySuppliers: {}, thirdPartyModels: {} })),
+      setDriveType: (driveType) => set((state) => ({ ...state, driveType, voltagePlatform: driveType === "mid" && (state.voltagePlatform === 24 || state.voltagePlatform === 52) ? null : state.voltagePlatform, hubDrivePosition: null, motorId: null, controllerId: null, torqueSensorId: null, cadenceSensorId: null, speedSensorId: null, displayId: null, remoteId: null, batteryId: null, chargerId: null, chargingPortId: null, skippedItems: [], thirdPartySuppliers: {}, thirdPartyModels: {} })),
       setVoltage: (voltagePlatform) => set((state) => ({ ...state, voltagePlatform, motorId: null, controllerId: null, batteryId: null, chargerId: null, chargingPortId: null, skippedItems: [], thirdPartySuppliers: {}, thirdPartyModels: {} })),
       setBikeCategory: (bikeCategory) => set((state) => ({ ...state, bikeCategory, wheelSize: null, tyreWidth: null, tyreIsoSize: null, tyreCircumferenceMm: null })),
       setItemSkipped: (key, skipped) => set((state) => ({
