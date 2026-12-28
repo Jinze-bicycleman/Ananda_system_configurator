@@ -8,7 +8,7 @@ import { useMotors, useDisplays, useBatteries, CHARGERS, CHARGING_PORTS, connect
 import { StepHeader, SectionLabel } from "./ui-primitives"
 import { BikeOverview } from "./bike-overview/bike-overview"
 import { supportsSeries7000Harness } from "@/lib/m7200-harness"
-import { Series7000HarnessMap } from "./system-diagram/m7200-harness-map"
+import { A03Workspace } from "./system-diagram/a03-workspace"
 import { FixedSystemDiagram } from "./system-diagram/fixed-system-diagram"
 import { useCableCatalog, assignCable, CableCatalogInfo, CableLengthSelect, ExtensionCableControl } from "./cable-spec-controls"
 import { cn } from "@/lib/utils"
@@ -444,7 +444,15 @@ function CableTable() {
 
 // ─── Step component ──────────────────────────────────────────────────────────
 
-export function Step6SystemDiagram() {
+/** True when Step 6 renders the full-viewport A03 workspace instead of the standard stage card. */
+export function useUsesA03Workspace() {
+  const s = useAnandaStore()
+  const { motors } = useMotors()
+  const motor = motors.find((m) => m.id === s.motorId) ?? null
+  return (s.driveType ?? "mid") === "mid" && supportsSeries7000Harness(s, motor)
+}
+
+export function Step6SystemDiagram({ onBack = () => {}, onContinue = () => {}, errors = [] }: { onBack?: () => void; onContinue?: () => void; errors?: string[] }) {
   const s = useAnandaStore()
   const t = useT()
   const driveType = s.driveType ?? "mid"
@@ -477,19 +485,7 @@ export function Step6SystemDiagram() {
   }
 
   if (driveType === "mid" && supportsSeries7000Harness(s, motor)) {
-    return (
-      <div>
-        <StepHeader
-          step={6}
-          title={t("System Diagram Overview & Cable Length Configuration")}
-          subtitle={t("Review the system diagram and select a cable length on the diagram to edit it.")}
-        />
-
-        <ConnectorSourcingPrompt />
-
-        <Series7000HarnessMap />
-      </div>
-    )
+    return <A03Workspace onBack={onBack} onContinue={onContinue} errors={errors} />
   }
 
   if (driveType === "mid") {

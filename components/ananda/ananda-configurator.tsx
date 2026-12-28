@@ -15,7 +15,7 @@ import { Step2BikeCategory } from "./step2-bike-category"
 import { Step3PackageConfiguration } from "./step3-package-configuration"
 import { Step4Drivetrain } from "./step4-drivetrain"
 import { Step5Accessories } from "./step5-accessories"
-import { Step6SystemDiagram } from "./step6-system-diagram"
+import { Step6SystemDiagram, useUsesA03Workspace } from "./step6-system-diagram"
 import { Step7Report } from "./step7-report"
 import { BrandLogo } from "./brand-logo"
 import { useCatalogSync } from "@/lib/catalog-sync"
@@ -29,6 +29,7 @@ export function AnandaConfigurator() {
   const state = useAnandaStore()
   const t = useT()
   useCatalogSync()
+  const usesA03Workspace = useUsesA03Workspace()
   const [hydrated, setHydrated] = useState(false)
   useEffect(() => { setHydrated(true) }, [])
   const [open, setOpen] = useState(Math.min(Math.max(state.currentStep - 1, 0), LAST_STEP_INDEX))
@@ -105,6 +106,11 @@ export function AnandaConfigurator() {
   ]
 
   if (!hydrated || !state.hasStarted) return <HomePage />
+
+  // 7000-series motors get the full-viewport A03 workspace, which brings its own toolbar and navigation.
+  if (open === 5 && usesA03Workspace) {
+    return <Step6SystemDiagram onBack={goBack} onContinue={goNext} errors={incompleteItems.map((item) => item.message)} />
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-secondary/60">

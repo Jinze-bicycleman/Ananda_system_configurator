@@ -14,14 +14,15 @@ const CUSTOM_OPTION = "custom"
 const FALLBACK_LENGTHS_MM = [1000]
 
 /** Length picker shared by every harness cable. Options come from the content manager; cables without published lengths offer 1000 mm. */
-export function HarnessSectionLengthEditor({ section, cable }: { section: HarnessCableSection; cable: ResolvedCable | null }) {
+export function HarnessSectionLengthEditor({ section, cable, presetsMm }: { section: HarnessCableSection; cable: ResolvedCable | null; presetsMm?: readonly number[] }) {
   const uid = useId()
   const setCableLength = useAnandaStore(state => state.setCableLength)
   const storedMode = useAnandaStore(state => cableValue(state.cableLengthModes, section.connection))
   const { extensionOptions } = useCableCatalog()
 
   const lengthMm = section.lengthMm ?? section.defaultLengthMm
-  const standardOptions = [...(cable?.placement.standardLengthsMm ?? FALLBACK_LENGTHS_MM)].sort((a, b) => a - b)
+  const contentManagerLengths = cable?.placement.standardLengthsMm
+  const standardOptions = [...(contentManagerLengths?.length ? contentManagerLengths : presetsMm ?? FALLBACK_LENGTHS_MM)].sort((a, b) => a - b)
   const limits = { min: cable?.placement.minLengthMm ?? null, max: cable?.placement.maxLengthMm ?? null }
   const mode = storedMode ?? (standardOptions.includes(lengthMm) ? "standard" : "custom")
   const selectedIsListed = mode === "custom" || standardOptions.includes(lengthMm)

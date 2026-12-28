@@ -273,6 +273,7 @@ export function useReportData(config?: AnandaConfig) {
     charger,
     chargingPort,
     speedSensorModel,
+    speedSensor,
     accessories,
     torqueSensorSkipped,
     speedSensorSkipped,
