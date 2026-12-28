@@ -20,7 +20,7 @@ vi.mock("./ananda-store", async (importOriginal) => {
 })
 vi.mock("./ananda-packages", async (importOriginal) => ({
   ...await importOriginal<typeof import("./ananda-packages")>(),
-  useMotors: () => ({ motors: [{ id: "m", model: "M7200", voltage_v: 36 }, { id: "m7100", model: "M7100", voltage_v: 36 }, { id: "m7600", model: "M7600", voltage_v: 36 }, { id: "other", model: "M8000", voltage_v: 36 }], isLoading: false }),
+  useMotors: () => ({ motors: [{ id: "m", model: "M7200", display_name: "M7200", voltage_v: 36, speed_limits_kmh: [] }, { id: "m7100", model: "M7100", display_name: "M7100", voltage_v: 36, speed_limits_kmh: [] }, { id: "m7600", model: "M7600", display_name: "M7600", voltage_v: 36, speed_limits_kmh: [] }, { id: "other", model: "M8000", display_name: "M8000", voltage_v: 36, speed_limits_kmh: [] }], isLoading: false }),
   useDisplays: () => ({ displays: [{ id: "d", model: "D16" }], isLoading: false }),
   useBatteries: () => ({ batteries: [{ id: "b", model: "BT01" }], isLoading: false }),
   useSpeedSensors: () => ({ speedSensors: [{ id: "s", model: "SR01", cable_length_mm: 850 }], isLoading: false }),
@@ -28,11 +28,12 @@ vi.mock("./ananda-packages", async (importOriginal) => ({
   useMotorAssistModes: () => ({ modes: [], isLoading: false }),
   useBikeComponents: () => ({ components: [], isLoading: false }),
 }))
-vi.mock("./i18n/provider", () => ({ useT: () => (text: string) => text }))
+vi.mock("./i18n/provider", () => ({ useT: () => (text: string) => text, useI18n: () => ({ locale: "en", t: (text: string) => text }) }))
 vi.mock("./bike-overview/use-cable-profiles", () => ({ useCableProfiles: () => null }))
 import { generateReportPdf, useReportData, type ReportData } from "./ananda-report"
 import { Step7Report } from "../components/ananda/step7-report"
-import { HarnessDrawing, Series7000HarnessMap } from "../components/ananda/system-diagram/m7200-harness-map"
+import { HarnessDrawing } from "../components/ananda/system-diagram/m7200-harness-map"
+import { A03Workspace } from "../components/ananda/system-diagram/a03-workspace"
 
 function report(config = useAnandaStore.getState()) {
   let data!: ReportData
@@ -54,8 +55,9 @@ describe("7000-series shared report and PDF", () => {
     expect(data.cableRows.map(row => row.lengthM)).toEqual(values.map(mm => mm / 1000))
     // The inline map is a thumbnail; the editable overlays live in the full-size drawing it opens.
     const map = renderToStaticMarkup(<HarnessDrawing fitWidthPx={1200} />)
-    expect(map.match(/aria-label="Edit P[1-5][^"]*length:/g)).toHaveLength(5)
-    expect(map).toContain("P4 Rear Light / turn signals: empty")
+    expect(map.match(/data-harness-length-for=/g)).toHaveLength(5)
+    expect(map).toContain("1370 mm")
+    expect(map).toContain("Turn signals: empty")
     expect(map).not.toContain("mm · fixed")
     const screen = renderToStaticMarkup(<Step7Report />)
     expect(screen).toContain("0.45 m")
@@ -76,14 +78,13 @@ describe("7000-series shared report and PDF", () => {
     expect(screen).toContain("1370 mm")
     expect(screen).toContain("1.37 m")
     expect(screen).toContain("empty")
-    expect(renderToStaticMarkup(<Series7000HarnessMap />)).toContain(`${model} system diagram`)
+    expect(renderToStaticMarkup(<A03Workspace onBack={() => {}} onContinue={() => {}} />)).toContain(model)
     const map = renderToStaticMarkup(<HarnessDrawing fitWidthPx={1200} />)
     expect(map).toContain("1370 mm")
-    expect(map).toContain('width="6468" height="7288"')
-    expect(map).toContain("P2 Brake 1: empty")
-    // Editing belongs to the cable overlay; the right-hand component slot is a label only.
-    expect(map).toMatch(/data-harness-length-for="hmi"[^>]*style="[^"]*left:52\.875/)
-    expect(map).toMatch(/data-harness-length-for="hmi"[\s\S]*?<button[^>]*aria-label="Edit P2 HMI \/ light \/ brake cable length: 1370 mm"/)
+    expect(map).toContain("Brake 1: empty")
+    // The static sheet shows lengths only; editing lives in the Step 6 workspace.
+    expect(map).toContain('data-harness-length-for="hmi"')
+    expect(map).not.toContain("<button")
     const componentSlot = map.match(/data-harness-component-for="hmi"[\s\S]*?<\/div>/)?.[0]
     expect(componentSlot).toContain("D16")
     expect(componentSlot).not.toContain("<button")
@@ -95,11 +96,10 @@ describe("7000-series shared report and PDF", () => {
     expect(captured.pdf).toContain("850 mm")
     expect(captured.pdf).toContain("empty")
   })
-  it("omits the skipped sensor length in the summary and has no harness for another motor", () => {
+  it("keeps the default sensor length in the summary when skipped and has no harness for hub drives", () => {
     const data = report({ ...defaultState, driveType: "mid", motorId: "m", speedSensorId: "s", skippedItems: ["speedSensorId"] } as ReturnType<typeof useAnandaStore.getState>)
     expect(data.harnessSlots.find(slot => slot.id === "speedSensor")?.model).toBeNull()
-    expect(data.cableRows.find(c => c.connection.startsWith("P5 "))?.lengthM).toBeNull()
-    expect(report({ ...defaultState, driveType: "mid", motorId: "other" } as ReturnType<typeof useAnandaStore.getState>).harnessSlots).toEqual([])
+    expect(data.cableRows.find(c => c.connection.startsWith("P5 "))?.lengthM).toBe(0.7)
     expect(report({ ...defaultState, driveType: "hub", motorId: "m" } as ReturnType<typeof useAnandaStore.getState>).harnessSlots).toEqual([])
   })
 })

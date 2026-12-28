@@ -9,42 +9,47 @@ import { useReportData } from "@/lib/ananda-report"
 import { useBikeComponents, batteryEnergyWhLabel, chargerCurrentLabel, resolveImageUrl } from "@/lib/ananda-packages"
 import { useSpeedSensors } from "@/lib/ananda-packages"
 import type { HarnessCableSection } from "@/lib/m7200-harness"
-import { a03Harnesses } from "@/lib/ananda-a03"
+import { a03Harnesses, minimumComponentGapPx } from "@/lib/ananda-a03"
+import { buildDiagramNumber, placeSlotRows } from "@/lib/ananda-a03-layout"
 
 export const SHEET_WIDTH = 1320
 export const SHEET_HEADER_HEIGHT = 108
 export const LEFT_COLUMN_WIDTH = 326
 export const SECTION_WIDTH = SHEET_WIDTH - LEFT_COLUMN_WIDTH
 export const SVG_LEFT = 75
-export const SVG_TOP = 65
+export const SVG_TOP = 72
 export const SLOT_LEFT = 590
 export const SLOT_WIDTH = 380
 export const SLOT_HEIGHT = 48
-const SLOT_PITCH = 56
+export const SLOT_MIN_HEIGHT = 32
+export const PILL_HEIGHT = 44
+export const SLOT_GAP = minimumComponentGapPx
 const SECTION_BOTTOM_PADDING = 32
 
 export type LeaderDirection = "right" | "left" | "up" | "down"
 
-/** Port badges and leader arrows around the motor-socket picture, in left-column pixels. */
+/** Flat, light-coloured port labels and matching arrows around the motor-socket picture, in left-column pixels. */
+const PORT_STYLE = Object.fromEntries(a03Harnesses.map(harness => [harness.port, { color: harness.color, background: harness.labelBackground }]))
+
 export const SOCKET_BADGES = [
-  { port: "P1", color: "#bd470e", left: 14, top: 337 },
-  { port: "P2", color: "#175ec5", left: 158, top: 265 },
-  { port: "P3", color: "#7843b8", left: 154, top: 427 },
-  { port: "P4", color: "#ab275e", left: 268, top: 336 },
-  { port: "P5", color: "#007b69", left: 268, top: 372 },
+  { port: "P1", left: 14, top: 337, ...PORT_STYLE.P1 },
+  { port: "P2", left: 158, top: 265, ...PORT_STYLE.P2 },
+  { port: "P3", left: 154, top: 427, ...PORT_STYLE.P3 },
+  { port: "P4", left: 268, top: 336, ...PORT_STYLE.P4 },
+  { port: "P5", left: 268, top: 372, ...PORT_STYLE.P5 },
 ] as const
 
 export const SOCKET_LEADERS: readonly { color: string; direction: LeaderDirection; x: number; y: number; length: number }[] = [
-  { color: "#bd470e", direction: "right", x: 50, y: 350, length: 44 },
-  { color: "#175ec5", direction: "down", x: 176, y: 291, length: 26 },
-  { color: "#7843b8", direction: "up", x: 172, y: 386, length: 41 },
-  { color: "#ab275e", direction: "left", x: 224, y: 349, length: 44 },
-  { color: "#007b69", direction: "left", x: 224, y: 385, length: 44 },
+  { color: PORT_STYLE.P1.color, direction: "right", x: 50, y: 350, length: 44 },
+  { color: PORT_STYLE.P2.color, direction: "down", x: 176, y: 291, length: 26 },
+  { color: PORT_STYLE.P3.color, direction: "up", x: 172, y: 386, length: 41 },
+  { color: PORT_STYLE.P4.color, direction: "left", x: 224, y: 349, length: 44 },
+  { color: PORT_STYLE.P5.color, direction: "left", x: 224, y: 385, length: 44 },
 ]
 
 export const SOCKET_IMAGE = { src: "/system-diagrams/a03/motor-sockets.png", left: 66, top: 295, width: 190, height: 120 }
 export const MOTOR_IMAGE_BOX = { left: 34, top: 36, width: 258, height: 210 }
-export const CONFIG_BOX = { left: 40, top: 484, width: 246 }
+export const CONFIG_BOX = { left: 40, top: 470, width: 246 }
 
 /** Which resolved cable section belongs to each A03 drawing. */
 const SECTION_FOR_PORT: Record<string, string> = { P5: "speedSensor", P4: "rearLight", P3: "controls", P2: "hmi", P1: "power" }
@@ -57,6 +62,7 @@ export interface A03Slot {
   emptyText: string
   /** Vertical centre of the row, relative to the section top. */
   y: number
+  height: number
   /** Red "not included" mark, in section pixels. */
   mark: { x: number; y: number } | null
 }
@@ -66,11 +72,13 @@ export interface A03Section {
   pin: number
   title: string
   color: string
+  labelBackground: string
   svgDataUrl: string
   svgWidth: number
   svgHeight: number
   presetsMm: readonly number[]
   cable: HarnessCableSection
+  svgViewBox: { x: number; y: number; width: number; height: number }
   pill: { x: number; y: number }
   slots: A03Slot[]
   cableNotIncluded: boolean
@@ -78,6 +86,8 @@ export interface A03Section {
 }
 
 export interface A03Sheet {
+  /** "Draft" for unsaved projects; otherwise the stable diagram number shown on screen, in the PDF and in Step 7. */
+  diagramNumber: string
   motorModel: string
   motorImageUrl: string | null
   projectName: string
@@ -89,8 +99,8 @@ export interface A03Sheet {
 function svgGeometry(svg: string) {
   const attr = (name: string) => Number(new RegExp(`${name}="([\\d.]+)"`).exec(svg)?.[1] ?? 0)
   const viewBox = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg)
-  const [vx, vy, vw] = viewBox ? [Number(viewBox[1]), Number(viewBox[2]), Number(viewBox[3])] : [0, 0, 1]
-  return { width: attr("width"), height: attr("height"), vx, vy, scale: attr("width") / vw }
+  const [vx, vy, vw, vh] = viewBox ? [Number(viewBox[1]), Number(viewBox[2]), Number(viewBox[3]), Number(viewBox[4])] : [0, 0, 1, 1]
+  return { width: attr("width"), height: attr("height"), vx, vy, vw, vh, scale: attr("width") / vw }
 }
 
 const toDataUrl = (svg: string) => `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
@@ -105,13 +115,10 @@ export function buildA03Sections(sections: HarnessCableSection[], slotInputs: Re
     const toSection = (x: number, y: number) => ({ x: SVG_LEFT + (x - geometry.vx) * geometry.scale, y: SVG_TOP + (y - geometry.vy) * geometry.scale })
 
     const markers = harness.slots.map(slot => (slot.marker ? toSection(slot.marker[0], slot.marker[1]) : null))
-    const aligned = markers.every(marker => marker !== null)
-    const rowY = (index: number) => {
-      if (!aligned) return 77 + index * SLOT_PITCH
-      const first = markers[0]!.y
-      const last = markers[markers.length - 1]!.y
-      return markers.length === 1 ? first : first + ((last - first) * index) / (markers.length - 1)
-    }
+    const placements = placeSlotRows(
+      harness.slots.map(slot => toSection(0, slot.endpointY).y),
+      { maxHeight: SLOT_HEIGHT, minHeight: SLOT_MIN_HEIGHT, gap: SLOT_GAP },
+    )
 
     const slots: A03Slot[] = harness.slots.map((slot, index) => {
       const input = slotInputs[slot.id] ?? { model: null }
@@ -122,21 +129,24 @@ export function buildA03Sections(sections: HarnessCableSection[], slotInputs: Re
         model,
         imageUrl: model ? input.imageUrl ?? null : null,
         emptyText: slot.id === "cage" ? "Mount not included" : "Cable not included",
-        y: rowY(index),
+        y: placements[index].y,
+        height: placements[index].height,
         mark: !model && slot.id !== "cage" ? markers[index] : null,
       }
     })
 
-    const lastRow = slots[slots.length - 1].y + SLOT_HEIGHT / 2
+    const lastRow = Math.max(...slots.map(slot => slot.y + slot.height / 2))
     return {
       port: harness.port,
       pin: harness.pin,
       title: harness.title,
       color: harness.color,
+      labelBackground: harness.labelBackground,
       svgDataUrl: toDataUrl(harness.svg),
       svgWidth: geometry.width,
       svgHeight: geometry.height,
       presetsMm: harness.presetsMm,
+      svgViewBox: { x: geometry.vx, y: geometry.vy, width: geometry.vw, height: geometry.vh },
       cable,
       pill: toSection(harness.dimensionCenter[0], harness.dimensionCenter[1]),
       slots,
@@ -150,7 +160,8 @@ const titleCase = (value: string) => value.replace(/[_-]+/g, " ").replace(/^./, 
 
 export function useA03Sheet(): { loading: boolean; sheet: A03Sheet } {
   const s = useAnandaStore()
-  const projectName = useProjectsStore(state => state.projects.find(project => project.id === state.activeProjectId)?.name)
+  const activeProject = useProjectsStore(state => state.projects.find(project => project.id === state.activeProjectId))
+  const projectName = activeProject?.name
   const brandName = useProjectsStore(state => state.brandName)
   const { harnessSlots, harnessSections, motor, display, battery, charger, speedSensorModel, loading } = useReportData()
   const { components: bikeComponents } = useBikeComponents()
@@ -204,6 +215,11 @@ export function useA03Sheet(): { loading: boolean; sheet: A03Sheet } {
   return {
     loading,
     sheet: {
+      diagramNumber: buildDiagramNumber({
+        motorModel: motor?.model,
+        referenceNumber: activeProject?.referenceNumber,
+        savedNumber: (activeProject as { diagramNumber?: string } | undefined)?.diagramNumber,
+      }),
       motorModel: motor?.model ?? "Motor",
       motorImageUrl: motorImage,
       projectName: projectName ?? "Project",
