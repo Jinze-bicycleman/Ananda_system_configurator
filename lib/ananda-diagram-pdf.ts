@@ -1,132 +1,243 @@
 "use client"
 
-// Exports the system diagram as a single-page PDF: the approved artwork is
-// rasterised once, then the live labels, cable lengths and specification
-// panel are drawn as vector text at the same sheet coordinates the on-screen
-// overlay uses (6468 x 7288 units).
+// Exports the A03 system diagram as a single-page PDF. Layout, text and colours
+// come from the same view model the on-screen sheet renders (`A03Sheet`), drawn
+// at the Figma frame size (1320pt wide) so the PDF matches the screen 1:1.
 
-const SHEET_W = 6468
-const SHEET_H = 7288
-const PAGE_W_PT = 1200
-const K = PAGE_W_PT / SHEET_W
+import type { jsPDF } from "jspdf"
+import {
+  CONFIG_BOX, LEFT_COLUMN_WIDTH, MOTOR_IMAGE_BOX, SHEET_HEADER_HEIGHT, SHEET_WIDTH, SLOT_HEIGHT, SLOT_LEFT, SLOT_WIDTH,
+  SOCKET_BADGES, SOCKET_IMAGE, SOCKET_LEADERS, SVG_LEFT, SVG_TOP, type A03Section, type A03Sheet, type A03Slot,
+} from "@/lib/ananda-a03-sheet"
 
 export interface DiagramPdfInput {
-  title: string
   fileName: string
-  slots: { x: number; y: number; width: number; model: string | null }[]
-  sections: { x: number; y: number; label: string; lengthMm: number }[]
-  specs: [string, string][]
-  components: { label: string; value: string; detail: string }[]
+  sheet: A03Sheet
 }
 
-const SECTION_HEADERS: [string, number][] = [
-  ["P2 · HMI / brake / front light", 80],
-  ["P4 · Rear light / turn signals", 1518],
-  ["P5 · Speed sensor", 2728],
-  ["P3 · Throttle / gear sensor / IoT", 4015],
-  ["P1 · Battery", 5594],
-]
+type Rgb = [number, number, number]
+const rgb = (hex: string): Rgb => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)) as Rgb
 
-function loadArtwork(): Promise<string> {
-  return new Promise((resolve, reject) => {
+const INK = "#142e26"
+const GREEN = "#007c43"
+const MUTED = "#536c62"
+const LINE = "#d6e4dc"
+const WARNING_BG = "#fcece9"
+const WARNING_TEXT = "#a33225"
+const MARK_RED = "#bc3628"
+const RASTER_SCALE = 2
+
+interface RasterImage { dataUrl: string; width: number; height: number }
+
+/** Rasterises a URL (PNG, JPEG, SVG or data URL) to a PNG; resolves null when it cannot be loaded. */
+function loadImage(url: string | null, targetWidth?: number): Promise<RasterImage | null> {
+  if (!url) return Promise.resolve(null)
+  return new Promise(resolve => {
     const img = new Image()
     img.crossOrigin = "anonymous"
     img.onload = () => {
-      const canvas = document.createElement("canvas")
-      canvas.width = 3234
-      canvas.height = Math.round(3234 * SHEET_H / SHEET_W)
-      const ctx = canvas.getContext("2d")
-      if (!ctx) return reject(new Error("Canvas unavailable"))
-      ctx.fillStyle = "#ffffff"
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-      resolve(canvas.toDataURL("image/jpeg", 0.85))
+      try {
+        const ratio = targetWidth ? (targetWidth * RASTER_SCALE) / img.naturalWidth : 1
+        const canvas = document.createElement("canvas")
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * ratio))
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * ratio))
+        canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height)
+        resolve({ dataUrl: canvas.toDataURL("image/png"), width: canvas.width, height: canvas.height })
+      } catch {
+        resolve(null)
+      }
     }
-    img.onerror = () => reject(new Error("Could not load diagram artwork"))
-    img.src = "/system-diagrams/m7200-harness-map.svg"
+    img.onerror = () => resolve(null)
+    img.src = url
   })
 }
 
-export async function generateDiagramPdf(input: DiagramPdfInput) {
-  const [{ jsPDF }, artwork] = await Promise.all([import("jspdf"), loadArtwork()])
-  const pageH = SHEET_H * K
-  const doc = new jsPDF({ unit: "pt", format: [PAGE_W_PT, pageH], orientation: "portrait" })
-  doc.addImage(artwork, "JPEG", 0, 0, PAGE_W_PT, pageH)
+function containedBox(image: RasterImage, box: { x: number; y: number; w: number; h: number }) {
+  const scale = Math.min(box.w / image.width, box.h / image.height)
+  const w = image.width * scale
+  const h = image.height * scale
+  return { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h }
+}
 
-  const fs = 0.0088 * PAGE_W_PT
-  const box = (cx: number, cy: number, w: number, h: number, fill: [number, number, number]) => {
-    doc.setFillColor(...fill)
-    doc.rect(cx * K - (w * K) / 2, cy * K - h / 2, w * K, h, "F")
-  }
+function drawArrowHead(doc: jsPDF, dir: string, x: number, y: number, length: number, color: string) {
+  const head = 5
+  doc.setFillColor(...rgb(color))
+  const [x0, y0] = dir === "right" ? [x + length, y] : dir === "left" ? [x, y] : dir === "down" ? [x, y + length] : [x, y]
+  const tip = { right: [x0 + head + 1, y0], left: [x0 - head - 1, y0], down: [x0, y0 + head + 1], up: [x0, y0 - head - 1] }[dir]!
+  const wing = dir === "left" || dir === "right" ? [[x0, y0 - head], [x0, y0 + head]] : [[x0 - head, y0], [x0 + head, y0]]
+  doc.triangle(tip[0], tip[1], wing[0][0], wing[0][1], wing[1][0], wing[1][1], "F")
+}
 
-  doc.setFont("helvetica", "bold")
-  doc.setFontSize(fs)
-  doc.setTextColor(15, 23, 42)
-  for (const [label, y] of SECTION_HEADERS) {
-    const x = y === 5594 ? 5510 : 4300
-    const w = y === 5594 ? 1780 : 3900
-    box(x, y, w, fs * 1.8, [189, 213, 188])
-    doc.text(label, x * K, y * K + fs * 0.35, { align: "center" })
-  }
-
-  for (const slot of input.slots) {
-    box(slot.x, slot.y, slot.width, fs * 2.2, [255, 255, 255])
-    doc.setFont("helvetica", "bold")
-    doc.setTextColor(15, 23, 42)
-    doc.text(slot.model ?? "empty", slot.x * K, slot.y * K + fs * 0.35, { align: "center", maxWidth: slot.width * K - 8 })
-  }
-
-  for (const section of input.sections) {
-    box(section.x, section.y, 630, fs * 2.2, [255, 255, 255])
-    doc.setDrawColor(21, 128, 61)
-    doc.rect(section.x * K - (630 * K) / 2, section.y * K - fs * 1.1, 630 * K, fs * 2.2, "S")
-    doc.setTextColor(20, 83, 45)
-    doc.text(`${section.label.slice(0, 2)} ${section.lengthMm} mm`, section.x * K, section.y * K + fs * 0.35, { align: "center" })
-  }
-
-  // Specification panel: second white panel of the artwork.
-  const px = 150 * K
-  const pw = 1650 * K
-  let y = 2716 * K + fs * 1.6
-  const bottom = (2716 + 4400) * K - fs
-  doc.setFillColor(255, 255, 255)
-  doc.rect(px, 2716 * K, pw, 4400 * K, "F")
-  const labelW = pw * 0.4
-  const line = (label: string, value: string, bold = false) => {
-    if (y > bottom) return
-    doc.setFont("helvetica", "bold")
-    doc.setTextColor(15, 23, 42)
-    doc.text(label, px + 8, y, { maxWidth: labelW - 8 })
-    doc.setFont("helvetica", bold ? "bold" : "normal")
-    const lines = doc.splitTextToSize(value || "Unspecified", pw - labelW - 16) as string[]
-    doc.text(lines, px + labelW, y)
-    y += Math.max(lines.length, 1) * fs * 1.25 + fs * 0.5
-  }
-  doc.setFontSize(fs * 1.1)
-  doc.setFont("helvetica", "bold")
-  doc.text("Project specification", px + 8, y)
-  y += fs * 1.6
-  doc.setFontSize(fs)
-  for (const [label, value] of input.specs) line(label, value)
-  y += fs * 0.6
-  doc.setDrawColor(203, 213, 225)
-  doc.line(px + 8, y - fs, px + pw - 8, y - fs)
-  y += fs * 0.6
-  doc.setFontSize(fs * 1.1)
-  doc.setFont("helvetica", "bold")
-  doc.text("Selected components", px + 8, y)
-  y += fs * 1.6
-  doc.setFontSize(fs)
-  for (const item of input.components) {
-    line(item.label, item.value)
-    if (item.detail && y <= bottom) {
-      doc.setFont("helvetica", "normal")
-      doc.setTextColor(71, 85, 105)
-      const lines = doc.splitTextToSize(item.detail, pw - 16) as string[]
-      doc.text(lines, px + 8, y - fs * 0.3)
-      y += lines.length * fs * 1.25 + fs * 0.4
+function drawSlot(doc: jsPDF, slot: A03Slot, sectionLeft: number, top: number, image: RasterImage | null) {
+  const filled = slot.model !== null
+  const x = sectionLeft + SLOT_LEFT
+  const y = top + slot.y - SLOT_HEIGHT / 2
+  doc.setFillColor(...rgb(filled ? "#eff9f2" : "#f8faf9"))
+  doc.setDrawColor(...rgb(filled ? "#bde0c9" : LINE))
+  doc.setLineWidth(1)
+  doc.roundedRect(x, y, SLOT_WIDTH, SLOT_HEIGHT, 6, 6, "FD")
+  doc.setFontSize(15)
+  doc.setFont("helvetica", "normal")
+  doc.setTextColor(...rgb(INK))
+  doc.text(slot.label, x + 16, y + SLOT_HEIGHT / 2, { baseline: "middle" })
+  if (image) {
+    const labelWidth = doc.getTextWidth(slot.label)
+    const free = { x: x + 16 + labelWidth + 12, y: y + 4, w: SLOT_WIDTH - 32 - labelWidth - 140, h: SLOT_HEIGHT - 8 }
+    if (free.w > 20) {
+      const box = containedBox(image, free)
+      doc.addImage(image.dataUrl, "PNG", box.x, box.y, box.w, box.h)
     }
   }
+  doc.setFont("helvetica", filled ? "bold" : "normal")
+  doc.setTextColor(...rgb(filled ? GREEN : WARNING_TEXT))
+  doc.text(slot.model ?? slot.emptyText, x + SLOT_WIDTH - 16, y + SLOT_HEIGHT / 2, { align: "right", baseline: "middle", maxWidth: 220 })
+}
 
-  doc.save(input.fileName)
+function drawSection(doc: jsPDF, section: A03Section, top: number, last: boolean, drawing: RasterImage | null, slotImages: Map<string, RasterImage>) {
+  const left = LEFT_COLUMN_WIDTH
+  if (!last) {
+    doc.setDrawColor(...rgb(LINE))
+    doc.setLineWidth(1)
+    doc.line(left, top + section.height, SHEET_WIDTH, top + section.height)
+  }
+
+  doc.setFillColor(...rgb(section.color))
+  doc.roundedRect(left + 24, top + 18, 42, 30, 6, 6, "F")
+  doc.setFont("helvetica", "bold")
+  doc.setFontSize(15)
+  doc.setTextColor(255, 255, 255)
+  doc.text(section.port, left + 45, top + 33, { align: "center", baseline: "middle" })
+
+  doc.setTextColor(...rgb(INK))
+  doc.setFontSize(20)
+  doc.text(section.title, left + 78, top + 33, { baseline: "middle" })
+
+  if (section.cableNotIncluded) {
+    doc.setFontSize(14)
+    const w = doc.getTextWidth("Cable not included") + 28
+    doc.setFillColor(...rgb(WARNING_BG))
+    doc.roundedRect(left + 454 - w, top + 18, w, 30, 6, 6, "F")
+    doc.setTextColor(...rgb(WARNING_TEXT))
+    doc.text("Cable not included", left + 454 - w / 2, top + 33, { align: "center", baseline: "middle" })
+  }
+  doc.setFontSize(14)
+  doc.setTextColor(...rgb(MUTED))
+  doc.text(`${section.pin} PIN`, left + 535, top + 33, { align: "right", baseline: "middle", charSpace: 1 })
+
+  if (drawing) doc.addImage(drawing.dataUrl, "PNG", left + SVG_LEFT, top + SVG_TOP, section.svgWidth, section.svgHeight)
+
+  for (const slot of section.slots) {
+    if (!slot.mark) continue
+    const cx = left + slot.mark.x
+    const cy = top + slot.mark.y
+    doc.setFillColor(255, 255, 255)
+    doc.circle(cx, cy, 12, "F")
+    doc.setFillColor(...rgb(MARK_RED))
+    doc.circle(cx, cy, 10, "F")
+    doc.setDrawColor(255, 255, 255)
+    doc.setLineWidth(2.4)
+    doc.line(cx - 4, cy - 4, cx + 4, cy + 4)
+    doc.line(cx + 4, cy - 4, cx - 4, cy + 4)
+  }
+
+  const label = `${section.cable.lengthMm ?? section.cable.defaultLengthMm} mm`
+  doc.setFontSize(16)
+  doc.setFont("helvetica", "bold")
+  const pillWidth = doc.getTextWidth(label) + 28 + 18
+  const pillX = left + section.pill.x - pillWidth / 2
+  doc.setFillColor(...rgb(GREEN))
+  doc.roundedRect(pillX, top + section.pill.y - 15, pillWidth, 30, 6, 6, "F")
+  doc.setTextColor(255, 255, 255)
+  doc.text(label, pillX + 14, top + section.pill.y, { baseline: "middle" })
+  const caretX = pillX + pillWidth - 20
+  doc.setFillColor(255, 255, 255)
+  doc.triangle(caretX, top + section.pill.y - 2, caretX + 8, top + section.pill.y - 2, caretX + 4, top + section.pill.y + 3, "F")
+
+  for (const slot of section.slots) drawSlot(doc, slot, left, top, slotImages.get(slot.id) ?? null)
+}
+
+export async function generateDiagramPdf({ fileName, sheet }: DiagramPdfInput) {
+  const slotUrls = sheet.sections.flatMap(section => section.slots.map(slot => [slot.id, slot.imageUrl] as const))
+  const [{ jsPDF }, logo, motor, sockets, drawings, slotImageList] = await Promise.all([
+    import("jspdf"),
+    loadImage("/system-diagrams/a03/logo.png", 198),
+    loadImage(sheet.motorImageUrl, MOTOR_IMAGE_BOX.width),
+    loadImage(SOCKET_IMAGE.src, SOCKET_IMAGE.width),
+    Promise.all(sheet.sections.map(section => loadImage(section.svgDataUrl, section.svgWidth))),
+    Promise.all(slotUrls.map(async ([id, url]) => [id, await loadImage(url, 80)] as const)),
+  ])
+  const slotImages = new Map(slotImageList.filter((entry): entry is readonly [string, RasterImage] => entry[1] !== null))
+
+  const doc = new jsPDF({ unit: "pt", format: [SHEET_WIDTH, sheet.totalHeight], orientation: "portrait" })
+  doc.setLineCap("round")
+
+  // Header
+  if (logo) doc.addImage(logo.dataUrl, "PNG", 28, 20, 198, 51)
+  doc.setFont("helvetica", "bold")
+  doc.setFontSize(30)
+  doc.setTextColor(...rgb(INK))
+  doc.text("System diagram", SHEET_WIDTH / 2, 50, { align: "center", baseline: "middle" })
+  doc.setFillColor(...rgb(GREEN))
+  doc.rect(0, SHEET_HEADER_HEIGHT - 3, SHEET_WIDTH, 3, "F")
+
+  // Left column, drawn in column coordinates offset by the header.
+  const top = SHEET_HEADER_HEIGHT
+  doc.setDrawColor(...rgb(LINE))
+  doc.setLineWidth(1)
+  doc.line(LEFT_COLUMN_WIDTH, top, LEFT_COLUMN_WIDTH, sheet.totalHeight)
+  doc.setFontSize(21)
+  doc.text(sheet.motorModel, 30, top + 24, { baseline: "middle" })
+  if (motor) {
+    const box = containedBox(motor, { x: MOTOR_IMAGE_BOX.left, y: top + MOTOR_IMAGE_BOX.top, w: MOTOR_IMAGE_BOX.width, h: MOTOR_IMAGE_BOX.height })
+    doc.addImage(motor.dataUrl, "PNG", box.x, box.y, box.w, box.h)
+  }
+  doc.setFontSize(17)
+  doc.text("Motor sockets", 30, top + 254, { baseline: "middle" })
+  if (sockets) doc.addImage(sockets.dataUrl, "PNG", SOCKET_IMAGE.left, top + SOCKET_IMAGE.top, SOCKET_IMAGE.width, SOCKET_IMAGE.height)
+  for (const leader of SOCKET_LEADERS) {
+    doc.setDrawColor(...rgb(leader.color))
+    doc.setLineWidth(3)
+    const horizontal = leader.direction === "left" || leader.direction === "right"
+    doc.line(leader.x, top + leader.y, horizontal ? leader.x + leader.length : leader.x, top + leader.y + (horizontal ? 0 : leader.length))
+    drawArrowHead(doc, leader.direction, leader.x, top + leader.y, leader.length, leader.color)
+  }
+  for (const badge of SOCKET_BADGES) {
+    doc.setFillColor(...rgb(badge.color))
+    doc.roundedRect(badge.left, top + badge.top, 36, 26, 4, 4, "F")
+    doc.setFontSize(13)
+    doc.setFont("helvetica", "bold")
+    doc.setTextColor(255, 255, 255)
+    doc.text(badge.port, badge.left + 18, top + badge.top + 13, { align: "center", baseline: "middle" })
+  }
+
+  let y = top + CONFIG_BOX.top
+  doc.setFontSize(12)
+  doc.setTextColor(...rgb(GREEN))
+  doc.text("CONFIGURATION", CONFIG_BOX.left, y + 8, { baseline: "middle", charSpace: 0.6 })
+  doc.setFontSize(26)
+  doc.setTextColor(...rgb(INK))
+  doc.text(sheet.projectName, CONFIG_BOX.left, y + 42, { baseline: "middle", maxWidth: CONFIG_BOX.width })
+  y += 80
+  for (const spec of sheet.specs) {
+    doc.setFontSize(15)
+    doc.setFont("helvetica", "normal")
+    doc.setTextColor(...rgb(MUTED))
+    doc.text(spec.label, CONFIG_BOX.left, y + 18, { baseline: "middle" })
+    doc.setFont("helvetica", "bold")
+    doc.setTextColor(...rgb(INK))
+    doc.text(spec.value, CONFIG_BOX.left + CONFIG_BOX.width, y + 18, { align: "right", baseline: "middle", maxWidth: 150 })
+    doc.setDrawColor(...rgb(LINE))
+    doc.setLineWidth(0.75)
+    doc.line(CONFIG_BOX.left, y + 39, CONFIG_BOX.left + CONFIG_BOX.width, y + 39)
+    y += 39
+  }
+
+  // Harness sections
+  let sectionTop = top
+  sheet.sections.forEach((section, index) => {
+    drawSection(doc, section, sectionTop, index === sheet.sections.length - 1, drawings[index], slotImages)
+    sectionTop += section.height
+  })
+
+  doc.save(fileName)
 }
